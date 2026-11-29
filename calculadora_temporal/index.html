@@ -657,6 +657,10 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
 
     <div class="section">
       <h2>Receta por presentación</h2>
+      <button type="button" id="receta-toggle" class="btn-secondary" aria-expanded="false" aria-controls="receta-contenido">Desplegar receta · PIN</button>
+      <div id="receta-contenido" hidden inert>
+      <button type="button" id="receta-cambiar-pin" class="btn-secondary">Cambiar PIN</button>
+
       <p class="hint">
         Aquí pones cuántos ml de <strong>vino, vodka, jugo, sirope y agua pura</strong> lleva 1 unidad de cada presentación.
       </p>
@@ -679,6 +683,7 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
       </div>
       <button id="btn-guardar-receta" class="btn-secondary">Guardar receta temporal en este navegador</button>
       <p class="hint">El costo unitario es obligatorio y proviene de Catálogos → Costos. Completa y guarda allí los costos pendientes. Las recetas temporales quedan solo en Temporal y no mueven inventario.</p>
+      </div>
     </div>
     </div>
 
@@ -3174,5 +3179,137 @@ function a33WireNumericInput(el, mode) {
     });
   </script>
   <script src="/assets/js/a33-input-ux.js?v=4.20.98&r=7"></script>
+
+  <style>
+    #receta-contenido[hidden] { display: none !important; }
+    #receta-pin-dialog { width: min(360px, calc(100vw - 48px)); border: 1px solid var(--a33-border, #888); border-radius: 14px; padding: 24px; background: var(--a33-surface, #fff); color: var(--a33-text, #222); }
+    #receta-pin-dialog::backdrop { background: rgba(0,0,0,.6); }
+    #receta-pin-dialog input { display: block; box-sizing: border-box; width: 100%; margin: 10px 0; font-size: 24px; }
+    #receta-pin-dialog button { margin: 6px 4px 0 0; }
+  </style>
+  <dialog id="receta-pin-dialog" aria-labelledby="receta-pin-titulo">
+    <form id="receta-pin-form">
+      <h2 id="receta-pin-titulo">PIN de recetas</h2>
+      <p id="receta-pin-ayuda"></p>
+      <label id="receta-pin-label" for="receta-pin">PIN de 6 dígitos</label>
+      <input id="receta-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" required>
+      <div id="receta-pin-nuevo-grupo" hidden>
+        <label for="receta-pin-nuevo">Nuevo PIN de 6 dígitos</label>
+        <input id="receta-pin-nuevo" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off">
+      </div>
+      <div id="receta-pin-confirmar-grupo" hidden>
+        <label for="receta-pin-confirmar">Repite el nuevo PIN</label>
+        <input id="receta-pin-confirmar" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off">
+      </div>
+      <p id="receta-pin-error" role="alert"></p>
+      <button type="submit" class="btn-secondary" id="receta-pin-aceptar">Aceptar</button>
+      <button type="button" class="btn-secondary" id="receta-pin-cancelar">Cancelar</button>
+    </form>
+  </dialog>
+  <script>
+  // Bloqueo visual local: no cifra las recetas ni cambia sus claves o cálculos.
+  (() => {
+    const KEY = 'a33_recetas_candado_v1';
+    const el = id => document.getElementById(id);
+    const panel = el('receta-contenido'), toggle = el('receta-toggle');
+    const dialog = el('receta-pin-dialog'), form = el('receta-pin-form');
+    const pin = el('receta-pin'), nuevo = el('receta-pin-nuevo'), confirmar = el('receta-pin-confirmar');
+    const error = el('receta-pin-error'), accept = el('receta-pin-aceptar');
+    let mode = 'unlock', generation = 0;
+    const read = () => {
+      const raw = localStorage.getItem(KEY);
+      if (raw === null) return null;
+      const data = JSON.parse(raw);
+      if (data.version !== 1 || !/^[0-9a-f]{32}$/.test(data.salt) || !/^[0-9a-f]{64}$/.test(data.hash)) throw new Error('invalid');
+      return data;
+    };
+    const hash = async (value, salt) => {
+      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + value));
+      return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+    };
+    const lock = () => {
+      generation++;
+      panel.hidden = true;
+      panel.inert = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.textContent = 'Desplegar receta · PIN';
+      if (dialog.open) dialog.close();
+      form.reset();
+      error.textContent = '';
+      accept.disabled = false;
+    };
+    const prompt = change => {
+      generation++;
+      form.reset();
+      error.textContent = '';
+      accept.disabled = false;
+      try { mode = change ? 'change' : (read() ? 'unlock' : 'setup'); }
+      catch (_) { mode = 'unavailable'; }
+      const setup = mode === 'setup', changing = mode === 'change';
+      el('receta-pin-titulo').textContent = setup ? 'Crear PIN de recetas' : changing ? 'Cambiar PIN de recetas' : 'Desbloquear receta';
+      el('receta-pin-ayuda').textContent = setup ? 'Crea un PIN de 6 dígitos para ambos módulos en este navegador. Guárdalo en un lugar seguro: no hay recuperación automática.' : 'El mismo PIN protege Producción y Temporal en este navegador.';
+      el('receta-pin-label').textContent = changing ? 'PIN actual' : setup ? 'Nuevo PIN de 6 dígitos' : 'PIN de 6 dígitos';
+      el('receta-pin-nuevo-grupo').hidden = !changing;
+      nuevo.required = changing;
+      nuevo.disabled = !changing;
+      el('receta-pin-confirmar-grupo').hidden = !(setup || changing);
+      confirmar.required = setup || changing;
+      confirmar.disabled = !(setup || changing);
+      if (mode === 'unavailable') {
+        error.textContent = 'No se puede leer el PIN guardado. La receta permanece bloqueada.';
+        accept.disabled = true;
+      }
+      dialog.showModal();
+      pin.focus();
+    };
+    toggle.addEventListener('click', () => panel.hidden ? prompt(false) : lock());
+    el('receta-cambiar-pin').addEventListener('click', () => prompt(true));
+    el('receta-pin-cancelar').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => { generation++; form.reset(); error.textContent = ''; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (accept.disabled || !form.reportValidity()) return;
+      const attempt = ++generation;
+      accept.disabled = true;
+      error.textContent = '';
+      try {
+        const stored = read();
+        if (mode === 'unavailable') return;
+        if ((mode === 'setup' && stored) || (mode !== 'setup' && !stored)) throw new Error('changed');
+        if (stored && await hash(pin.value, stored.salt) !== stored.hash) {
+          if (attempt === generation) { error.textContent = 'PIN incorrecto.'; pin.value = ''; pin.focus(); }
+          return;
+        }
+        if (attempt !== generation) return;
+        if (mode === 'setup' || mode === 'change') {
+          const value = mode === 'setup' ? pin.value : nuevo.value;
+          if (value !== confirmar.value) { error.textContent = 'Los PIN nuevos no coinciden.'; return; }
+          const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+          const digest = await hash(value, salt);
+          if (attempt !== generation) return;
+          // Evita sobrescribir una configuración cambiada desde otra pestaña.
+          if (JSON.stringify(read()) !== JSON.stringify(stored)) throw new Error('changed');
+          localStorage.setItem(KEY, JSON.stringify({ version:1, salt, hash:digest }));
+        } else if (JSON.stringify(read()) !== JSON.stringify(stored)) throw new Error('changed');
+        panel.hidden = false;
+        panel.inert = false;
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.textContent = 'Cerrar y bloquear receta';
+        dialog.close();
+        toggle.focus();
+      } catch (_) {
+        if (attempt === generation) error.textContent = 'No se pudo verificar o guardar el PIN. Cierra e intenta de nuevo. Se requiere almacenamiento disponible y una conexión HTTPS o localhost.';
+      } finally {
+        if (attempt === generation) accept.disabled = false;
+      }
+    });
+    window.addEventListener('pagehide', lock);
+    window.addEventListener('pageshow', lock);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) lock(); });
+    window.addEventListener('storage', event => { if (event.key === KEY || event.key === null) lock(); });
+    lock();
+  })();
+  </script>
+
 </body>
 </html>

@@ -139,6 +139,12 @@ let browser;
   await production.evaluate(() => guardarCalculoComoLote());
   assert.equal(await production.evaluate(() => localStorage.getItem('arcano33_lotes')), recordsBefore);
   const oldRecipeCost = await production.evaluate(() => A33Storage.sharedGet('arcano33_recetas_v1', {}).costosPresentacion['cost-small'].costoUnidad);
+  // Desbloquea la sección antes de probar el guardado desde su botón.
+  await production.bringToFront();
+  await production.locator('#receta-toggle').click();
+  await production.locator('#receta-pin').fill('123456');
+  await production.locator('#receta-pin-confirmar').fill('123456');
+  await production.locator('#receta-pin-aceptar').click();
   await production.locator('#btn-guardar-receta').click();
   assert.equal(await production.evaluate(() => A33Storage.sharedGet('arcano33_recetas_v1', {}).costosPresentacion['cost-small'].costoUnidad), oldRecipeCost);
 
