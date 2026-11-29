@@ -850,8 +850,8 @@
       if (incomplete) status = incompleteStatus;
       else if (results.some(row => row.status === 'available')) status = PWA_STATUS.available;
       else if (priorStatus === PWA_STATUS.applied) status = PWA_STATUS.applied;
-      else if (confirmedNotice) status = PWA_STATUS.automatic;
       else if (priorStatus === PWA_STATUS.current) status = PWA_STATUS.current;
+      else if (confirmedNotice) status = PWA_STATUS.automatic;
       pwaStorageSet(PWA_KEYS.status, status);
     }catch(_){
       pwaRuntime.updateAvailable = false;
@@ -1010,13 +1010,14 @@
     const record = readPwaRecord(PWA_KEYS.automatic);
     if (notice?.kind !== 'automatic' || notice.at !== record?.at || !Number.isFinite(Date.parse(record?.at))) return '';
     const label = PWA_MODULES.find(([id]) => id === record.id)?.[1];
-    return label ? 'El navegador ya activó una actualización automáticamente en ' + label + ' el ' + formatPwaTimestamp(record.at) + '.' : '';
+    return label ? 'Activación automática registrada en ' + label + ' el ' + formatPwaTimestamp(record.at) + '. Esta fecha no indica la versión actual de los módulos.' : '';
   }
 
-  function showPwaResult(title, messages){
+  function showPwaResult(title, messages, history = ''){
     showModal({
       title,
-      bodyHtml: messages.filter(Boolean).map(message => '<p>' + escapeHtml(message) + '</p>').join(''),
+      bodyHtml: messages.filter(Boolean).map(message => '<p>' + escapeHtml(message) + '</p>').join('') +
+        (history ? '<hr><h3>Historial de activaciones</h3><p>' + escapeHtml(history) + '</p>' : ''),
       primaryText:'Cerrar', onPrimary:hideModal, disableCancel:true
     });
   }
@@ -1041,7 +1042,7 @@
     const noticeEl = document.getElementById('cfg-pwa-activation-notice');
     if (noticeEl){
       const notice = readPwaRecord(PWA_KEYS.notice);
-      noticeEl.textContent = notice?.kind === 'automatic' ? 'Se confirmó una activación automática el ' + formatPwaTimestamp(notice.at) + '. Abre los módulos para cargar el código activo.' : (notice?.kind === 'unconfirmed' ? 'La actualización pendiente ya no aparece. No se pudo confirmar su activación; se conserva la fecha histórica.' : '');
+      noticeEl.textContent = notice?.kind === 'automatic' ? 'Historial: activación automática registrada el ' + formatPwaTimestamp(notice.at) + '. Esta fecha no indica la versión actual de los módulos.' : (notice?.kind === 'unconfirmed' ? 'La actualización pendiente ya no aparece. No se pudo confirmar su activación; se conserva la fecha histórica.' : '');
       noticeEl.hidden = !noticeEl.textContent;
     }
 
@@ -1103,17 +1104,20 @@
         pwaRuntime.updateAvailable ? PWA_STATUS.available : PWA_STATUS.current;
       pwaStorageSet(PWA_KEYS.status, status);
       const activation = getPwaActivationMessage();
+      const history = readPwaRecord(PWA_KEYS.notice)?.kind === 'automatic' ? activation : '';
       showPwaResult('Resultado de la búsqueda', [
-        activation,
+        history ? '' : activation,
         uncertain !== activation ? uncertain : '',
         pwaRuntime.updateAvailable ? 'Hay actualizaciones listas. Pulsa Instalar actualización para aplicarlas.' : '',
         !registered.length ? 'Abre los módulos con conexión para registrarlos y vuelve a buscar.' : '',
         incomplete ? 'La revisión quedó incompleta. Consulta el resultado por módulo.' : '',
         registered.length && !incomplete && !pwaRuntime.updateAvailable ? 'Sin actualizaciones pendientes en los módulos revisados.' : ''
-      ]);
+      ], history);
     }catch(err){
       pwaStorageSet(PWA_KEYS.status, PWA_STATUS.searchError);
-      showPwaResult('Error al buscar actualización', [err?.message, getPwaActivationMessage()]);
+      const activation = getPwaActivationMessage();
+      const history = readPwaRecord(PWA_KEYS.notice)?.kind === 'automatic' ? activation : '';
+      showPwaResult('Error al buscar actualización', [err?.message, history ? '' : activation], history);
     }finally{
       pwaRuntime.checking = false;
       renderPwaSection();

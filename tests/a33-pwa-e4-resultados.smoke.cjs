@@ -103,9 +103,31 @@ function harness(regs, failMissing=false){
  h.data.set(h.api.PWA_KEYS.automatic,JSON.stringify({id:'pos',at:'2026-11-06T18:00:00Z',recorded:true}));
  h.data.set(h.api.PWA_KEYS.notice,JSON.stringify({kind:'automatic',at:'2026-11-06T18:00:00Z'}));
  await h.api.handlePwaCheck();
- assert.match(h.modals.at(-1).bodyHtml,/activó una actualización automáticamente en POS/);
+ assert.match(h.modals.at(-1).bodyHtml,/Activación automática registrada en POS/);
  assert.match(h.modals.at(-1).bodyHtml,/Hay actualizaciones listas/);
  assert.equal(h.applyButton.disabled,false);
+ assert(h.modals.at(-1).bodyHtml.indexOf('Hay actualizaciones listas') < h.modals.at(-1).bodyHtml.indexOf('Historial de activaciones'));
+
+ // Una activación antigua de Agenda es historial; la búsqueda actual va primero.
+ h=harness([registration('calculadora'),registration('calculadora_temporal')]);
+ const oldActivation=JSON.stringify({id:'agenda',at:'2026-11-22T17:30:00Z',recorded:true});
+ h.data.set(h.api.PWA_KEYS.automatic,oldActivation);
+ h.data.set(h.api.PWA_KEYS.notice,JSON.stringify({kind:'automatic',at:'2026-11-22T17:30:00Z'}));
+ h.data.set(h.api.PWA_KEYS.lastUpdate,'22/11/2026 11:30');
+ await h.api.handlePwaCheck();
+ const body=h.modals.at(-1).bodyHtml;
+ assert(body.indexOf('Sin actualizaciones pendientes') < body.indexOf('Historial de activaciones'));
+ assert(body.indexOf('Historial de activaciones') < body.indexOf('Agenda'));
+ assert.match(body,/Esta fecha no indica la versión actual/);
+ assert.equal(h.data.get(h.api.PWA_KEYS.automatic),oldActivation);
+ assert.equal(h.data.get(h.api.PWA_KEYS.lastUpdate),'22/11/2026 11:30');
+ assert.equal(h.applyButton.disabled,true);
+ assert.equal(h.data.get(h.api.PWA_KEYS.status),h.api.PWA_STATUS.current);
+ await h.api.handlePwaCheck();
+ assert.equal(h.modals.at(-1).bodyHtml,body);
+ await h.api.reconcilePwaState();
+ assert.equal(h.data.get(h.api.PWA_KEYS.status),h.api.PWA_STATUS.current);
+ assert.equal(h.data.get(h.api.PWA_KEYS.lastUpdate),'22/11/2026 11:30');
 
  h=harness([registration('pos')]);
  h.data.set(h.api.PWA_KEYS.lastUpdate,'histórico');
