@@ -2873,19 +2873,38 @@ function createQuickOrderICSPED(order){
   ].join('\r\n');
 }
 
+// En iPadOS (incluido el iPad que se identifica como Mac) abrimos el
+// recurso de calendario sin forzar su tratamiento como una descarga.
+function openPedidoCalendarPED(content, filename){
+  const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+    (/Mac/.test(navigator.platform || '') && Number(navigator.maxTouchPoints || 0) > 1);
+  const blob = new Blob([content], { type:'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  if (appleMobile){
+    link.target = '_blank';
+    link.rel = 'noopener';
+  } else {
+    link.download = filename;
+  }
+  document.body.appendChild(link);
+  try{
+    link.click();
+  } finally {
+    link.remove();
+    // La vista del sistema puede seguir leyendo el archivo después del clic.
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+  }
+}
+
 function exportQuickOrderCalendarPED(id){
   const order = loadQuickOrdersPED().find((item) => String(item.id) === String(id));
   if (!order) return;
   const content = createQuickOrderICSPED(order);
   if (!content){ window.A33Notice.alert('No se pudo generar el calendario. Revisá la fecha de entrega.'); return; }
-  const blob = new Blob([content], { type:'text/calendar;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `pedido_rapido_${String(order.codigo || 'pedido').toLowerCase()}_${order.fechaEntrega}.ics`;
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(() => { link.remove(); URL.revokeObjectURL(url); }, 0);
+  const safeCodigo = String(order.codigo || 'pedido').toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+  openPedidoCalendarPED(content, `pedido_rapido_${safeCodigo}_${order.fechaEntrega}.ics`);
 }
 
 function createQuickOrderCardPED(order, historical){
@@ -3172,23 +3191,9 @@ function exportPedidoToCalendar(id) {
     return;
   }
 
-  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-
   const fecha = (p.fechaEntrega || p.fechaCreacion || new Date().toISOString().slice(0, 10)).slice(0, 10);
-  const safeCodigo = String(p.codigo || "pedido")
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "_");
-  a.href = url;
-  a.download = `pedido_${safeCodigo}_${fecha}.ics`;
-
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, 0);
+  const safeCodigo = String(p.codigo || "pedido").toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+  openPedidoCalendarPED(ics, `pedido_${safeCodigo}_${fecha}.ics`);
 }
 
 async function exportToCSV() {
