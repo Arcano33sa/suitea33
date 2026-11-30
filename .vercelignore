@@ -1,0 +1,6 @@
+# No se suben a Vercel: datos locales, secretos y herramientas de desarrollo
+data/
+.env
+.env.*
+scripts/
+tests/
