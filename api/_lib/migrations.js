@@ -72,6 +72,14 @@ const MIGRATIONS = [
       `CREATE INDEX idx_audit_user ON audit_log (user_id, at)`,
       `CREATE INDEX idx_audit_target ON audit_log (entity, store, record_id)`
     ]
+  },
+  {
+    version: 2,
+    name: 'usuarios_session_version',
+    statements: [
+      // Se incrementa al cambiar la contraseña o desactivar: invalida las sesiones emitidas antes.
+      `ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0`
+    ]
   }
 ];
 

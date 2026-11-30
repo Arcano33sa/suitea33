@@ -51,24 +51,47 @@ function sendText(res, status, text){
   res.end(text);
 }
 
+function isFile(file){
+  try{ return fs.statSync(file).isFile(); }catch(_){ return false; }
+}
+
+// Primer archivo "[param].js" de un directorio (rutas dinámicas estilo Vercel).
+function dynamicSegmentFile(dir){
+  let names = [];
+  try{ names = fs.readdirSync(dir); }catch(_){ return null; }
+  const name = names.sort().find(n => /^\[[A-Za-z0-9_]+\]\.js$/.test(n));
+  return name ? { file: path.join(dir, name), param: name.slice(1, -4) } : null;
+}
+
+/*
+  Resuelve /api/... a un archivo de api/ como lo hace Vercel:
+  /api/x → api/x.js | api/x/index.js ; /api/users/5 → api/users/[id].js con params.id = "5".
+  Devuelve { file, params } o null.
+*/
 function resolveApiHandlerFile(pathname){
   const rel = pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
   if (!rel) return null;
   const parts = rel.split('/');
   if (parts.some(p => !p || p === '.' || p === '..' || p.startsWith('_') || p.startsWith('.') || !/^[A-Za-z0-9_-]+$/.test(p))) return null;
-  const candidates = [path.join(API_DIR, ...parts) + '.js', path.join(API_DIR, ...parts, 'index.js')];
-  return candidates.find(file => file.startsWith(API_DIR + path.sep) && fs.existsSync(file)) || null;
+
+  const exact = [path.join(API_DIR, ...parts) + '.js', path.join(API_DIR, ...parts, 'index.js')]
+    .find(file => file.startsWith(API_DIR + path.sep) && isFile(file));
+  if (exact) return { file: exact, params: {} };
+
+  const dyn = dynamicSegmentFile(path.join(API_DIR, ...parts.slice(0, -1)));
+  if (dyn && dyn.file.startsWith(API_DIR + path.sep)) return { file: dyn.file, params: { [dyn.param]: parts[parts.length - 1] } };
+  return null;
 }
 
 async function handleApi(req, res, url){
-  const file = resolveApiHandlerFile(url.pathname);
-  if (!file){
+  const route = resolveApiHandlerFile(url.pathname);
+  if (!route){
     res.statusCode = 404;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     return res.end(JSON.stringify({ ok: false, error: 'NOT_FOUND', message: 'Endpoint no encontrado.' }));
   }
-  req.query = Object.fromEntries(url.searchParams.entries());
-  const fn = require(file);
+  req.query = Object.assign(Object.fromEntries(url.searchParams.entries()), route.params);
+  const fn = require(route.file);
   return fn(req, res);
 }
 

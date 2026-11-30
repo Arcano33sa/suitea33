@@ -188,6 +188,8 @@ test('dev-server: sirve el frontend y bloquea backend, datos y ocultos', async (
 
 test('dev-server: helpers de rutas', () => {
   assert.ok(resolveApiHandlerFile('/api/health'));
+  assert.deepEqual(resolveApiHandlerFile('/api/users/7').params, { id: '7' });
+  assert.equal(resolveApiHandlerFile('/api/users/7/extra'), null);
   assert.equal(resolveApiHandlerFile('/api/_lib/http'), null);
   assert.equal(resolveApiHandlerFile('/api/../scripts/dev-server'), null);
   assert.equal(isBlockedStaticPath('assets/js/a33-storage.js'), false);
