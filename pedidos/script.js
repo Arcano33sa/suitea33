@@ -2234,13 +2234,16 @@ function renderTable() {
     verBtn.setAttribute("aria-label", "Ver");
     verBtn.addEventListener("click", () => verPedido(p.id));
 
-    const calBtn = document.createElement("button");
+    const calBtn = document.createElement("a");
     calBtn.textContent = "📅";
     calBtn.className = "btn-secondary a33-icon-btn";
-    calBtn.type = "button";
+    calBtn.href = "#";
+    calBtn.style.textDecoration = "none";
     calBtn.title = "Calendario";
     calBtn.setAttribute("aria-label", "Calendario");
-    calBtn.addEventListener("click", () => exportPedidoToCalendar(p.id));
+    calBtn.addEventListener("click", (event) => {
+      if (!exportPedidoToCalendar(p.id, calBtn)) event.preventDefault();
+    });
 
     const editarBtn = document.createElement("button");
     editarBtn.textContent = "✏️";
@@ -2864,47 +2867,36 @@ function createQuickOrderICSPED(order){
     ...(order.items || []).map((item) => `- ${item.cantidad} ${item.productNameSnapshot || 'Producto'}`)
   ].join('\n');
   return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Arcano 33//Pedidos Rapidos//ES', 'CALSCALE:GREGORIAN',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Arcano 33//Pedidos Rapidos//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'BEGIN:VEVENT', `UID:${icsEscapePED(order.id || order.codigo)}@arcano33`,
     `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
     `SUMMARY:${icsEscapePED('Entrega ' + (order.customerName || 'Pedido rápido') + ' - ' + (order.prioridad === 'alta' ? 'Alta' : 'Normal'))}`,
     `DESCRIPTION:${icsEscapePED(description)}`, `DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${endDate}`,
     'END:VEVENT', 'END:VCALENDAR'
-  ].join('\r\n');
+  ].join('\r\n') + '\r\n';
 }
 
-// En iPadOS (incluido el iPad que se identifica como Mac) abrimos el
-// recurso de calendario sin forzar su tratamiento como una descarga.
-function openPedidoCalendarPED(content, filename){
-  const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
-    (/Mac/.test(navigator.platform || '') && Number(navigator.maxTouchPoints || 0) > 1);
-  const blob = new Blob([content], { type:'text/calendar;charset=utf-8' });
+// Preparar el enlace durante el toque y dejar que el navegador ejecute su
+// acción nativa. No abrir un blob en otra ventana ni simular un segundo clic.
+function openPedidoCalendarPED(content, filename, link){
+  if (!link) return false;
+  const blob = new Blob([content], { type:'text/calendar;charset=utf-8;method=PUBLISH' });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
   link.href = url;
-  if (appleMobile){
-    link.target = '_blank';
-    link.rel = 'noopener';
-  } else {
-    link.download = filename;
-  }
-  document.body.appendChild(link);
-  try{
-    link.click();
-  } finally {
-    link.remove();
-    // La vista del sistema puede seguir leyendo el archivo después del clic.
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
-  }
+  link.target = '_self';
+  link.download = filename;
+  // El visor puede seguir leyendo el recurso mientras el usuario lo revisa.
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+  return true;
 }
 
-function exportQuickOrderCalendarPED(id){
+function exportQuickOrderCalendarPED(id, link){
   const order = loadQuickOrdersPED().find((item) => String(item.id) === String(id));
   if (!order) return;
   const content = createQuickOrderICSPED(order);
   if (!content){ window.A33Notice.alert('No se pudo generar el calendario. Revisá la fecha de entrega.'); return; }
   const safeCodigo = String(order.codigo || 'pedido').toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
-  openPedidoCalendarPED(content, `pedido_rapido_${safeCodigo}_${order.fechaEntrega}.ics`);
+  return openPedidoCalendarPED(content, `pedido_rapido_${safeCodigo}_${order.fechaEntrega}.ics`, link);
 }
 
 function createQuickOrderCardPED(order, historical){
@@ -2927,9 +2919,11 @@ function createQuickOrderCardPED(order, historical){
   meta.textContent = (order.codigo || '') + ' · ' + pedidoEntregasResumenPED(order, 'rapido') + ' · ' + pedidoLotesResumenPED(order);
   const actions = document.createElement('div');
   actions.className = 'quick-order-actions';
-  const calendar = document.createElement('button');
-  calendar.type = 'button'; calendar.className = 'btn-secondary'; calendar.textContent = '📅 Calendario';
-  calendar.addEventListener('click', () => exportQuickOrderCalendarPED(order.id));
+  const calendar = document.createElement('a');
+  calendar.href = '#'; calendar.style.textDecoration = 'none'; calendar.className = 'btn-secondary'; calendar.textContent = '📅 Calendario';
+  calendar.addEventListener('click', (event) => {
+    if (!exportQuickOrderCalendarPED(order.id, calendar)) event.preventDefault();
+  });
   actions.appendChild(calendar);
   actions.appendChild(createPedidoEntregasButtonPED(order.id, 'rapido'));
   actions.appendChild(createPedidoLotesButtonPED(order.id, 'rapido'));
@@ -3162,6 +3156,7 @@ function createICSEventFromPedido(p) {
     "VERSION:2.0",
     "PRODID:-//Arcano 33//Pedidos//ES",
     "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
     "BEGIN:VEVENT",
     `UID:${uid}`,
     `DTSTAMP:${nowIso}`,
@@ -3177,10 +3172,10 @@ function createICSEventFromPedido(p) {
     "END:VEVENT",
     "END:VCALENDAR"
   );
-  return lines.join("\r\n");
+  return lines.join("\r\n") + "\r\n";
 }
 
-function exportPedidoToCalendar(id) {
+function exportPedidoToCalendar(id, link) {
   const pedidos = loadPedidos();
   const p = pedidos.find((x) => String(x && x.id) === String(id));
   if (!p) return;
@@ -3193,7 +3188,7 @@ function exportPedidoToCalendar(id) {
 
   const fecha = (p.fechaEntrega || p.fechaCreacion || new Date().toISOString().slice(0, 10)).slice(0, 10);
   const safeCodigo = String(p.codigo || "pedido").toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
-  openPedidoCalendarPED(ics, `pedido_${safeCodigo}_${fecha}.ics`);
+  return openPedidoCalendarPED(ics, `pedido_${safeCodigo}_${fecha}.ics`, link);
 }
 
 async function exportToCSV() {
