@@ -25,8 +25,8 @@ for(const m of [...modules,'.']){
  const html=read(m+'/index.html');for(const asset of assets)assert(html.includes(asset),m+' no carga '+asset);
  assert(html.indexOf('a33-notify.js')<html.indexOf('a33-notify-bridge.js'));
  if(fs.existsSync(path.join(root,m,'sw.js'))){
-  const sw=read(m+'/sw.js');for(const asset of assets)assert(sw.includes(asset),m+' no precachea '+asset);
-  for(const match of html.matchAll(/src="(?:\.\/)?((?:script|app|purchases)\.js\?[^\"]+)"/g))assert(sw.includes(match[1].replace(/&amp;/g,'&')),m+' tiene versión JS incoherente');
+  // Etapa 3C: sin precache; el SW del módulo es el de retiro.
+  assert(require('./publication-contract.cjs').isRetiredSw(read(m+'/sw.js')),m+' debe tener el SW de retiro');
  }
 }
 // Caja Chica: el éxito depende del resultado real de sus dos persistencias.

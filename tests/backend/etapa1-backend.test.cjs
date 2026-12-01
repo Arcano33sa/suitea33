@@ -17,11 +17,16 @@ process.env.SUITE_DB_URL = 'file:' + path.join(TMP_DIR, 'health.db');
 delete process.env.VERCEL;
 delete process.env.TURSO_DATABASE_URL;
 delete process.env.TURSO_AUTH_TOKEN;
+process.env.SUITE_SESSION_SECRET = 'secreto-de-prueba-e1-'.padEnd(48, 'x');
 
 const { resolveDbConfig, DEFAULT_LOCAL_DB_PATH } = require('../../api/_lib/config');
 const { runMigrations, latestVersion, MIGRATIONS } = require('../../api/_lib/migrations');
 const { closeDb } = require('../../api/_lib/db');
 const { createDevServer, resolveApiHandlerFile, isBlockedStaticPath } = require('../../scripts/dev-server');
+const { createToken, COOKIE_NAME } = require('../../api/_lib/session');
+
+// Sesión firmada válida: el bloqueo global (Etapa 3B) exige cookie para servir el frontend.
+const SESSION_COOKIE = COOKIE_NAME + '=' + createToken({ userId: 1, sessionVersion: 0 });
 
 test.after(async () => {
   await closeDb();
@@ -117,9 +122,9 @@ function listen(server){
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 }
 
-function get(port, pathname){
+function get(port, pathname, cookie){
   return new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port, path: pathname }, res => {
+    http.get({ host: '127.0.0.1', port, path: pathname, headers: cookie ? { Cookie: cookie } : {} }, res => {
       let body = '';
       res.on('data', c => { body += c; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
@@ -169,16 +174,17 @@ test('dev-server: sirve el frontend y bloquea backend, datos y ocultos', async (
   const server = createDevServer();
   const port = await listen(server);
   try{
-    const home = await get(port, '/');
+    const home = await get(port, '/', SESSION_COOKIE);
     assert.equal(home.status, 200);
     assert.match(home.headers['content-type'], /text\/html/);
 
-    const pos = await get(port, '/pos/');
+    const pos = await get(port, '/pos/', SESSION_COOKIE);
     assert.equal(pos.status, 200);
 
+    // Aun con sesión, el código del backend, datos, dependencias y ocultos nunca se sirven.
     for (const p of ['/api/_lib/db.js', '/data/suite-a33.db', '/node_modules/@libsql/client/package.json',
-      '/package.json', '/scripts/dev-server.js', '/.git/config', '/.env', '/%2e%2e/etc/passwd', '/pos/../.git/HEAD']){
-      const r = await get(port, p);
+      '/package.json', '/scripts/dev-server.js', '/middleware.js', '/.git/config', '/.env', '/%2e%2e/etc/passwd', '/pos/../.git/HEAD']){
+      const r = await get(port, p, SESSION_COOKIE);
       assert.notEqual(r.status, 200, p + ' no debe servirse');
     }
   }finally{

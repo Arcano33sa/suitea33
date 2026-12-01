@@ -1959,19 +1959,7 @@ function refreshAppearance(){
 }
 
 function registerCentroMandoServiceWorker(){
-  try{
-    if (typeof navigator === 'undefined' || !navigator.serviceWorker) return;
-    const swUrl = './sw.js?v=4.20.98&r=6';
-    navigator.serviceWorker.register(swUrl, { scope:'./', updateViaCache:'none' })
-      .then((registration)=>{
-        try{ registration.update(); }catch(_){ }
-      })
-      .catch((error)=>{
-        console.warn('Centro de Mando: no se pudo registrar el Service Worker.', error);
-      });
-  }catch(error){
-    console.warn('Centro de Mando: error al registrar el Service Worker.', error);
-  }
+  // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
 }
 
 async function init(){

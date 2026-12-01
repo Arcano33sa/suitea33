@@ -12120,7 +12120,12 @@ async function ensureNewSaleSeqIdPOS(event, saleRecord){
   }
 
   curSeq = Number(event.saleSeq || curSeq || 0);
-  const next = (Number.isFinite(curSeq) ? curSeq : 0) + 1;
+  let next = (Number.isFinite(curSeq) ? curSeq : 0) + 1;
+  // Refactor SQLite E8: con varias cajas en el mismo evento, el consecutivo lo reserva el
+  // servidor (único entre dispositivos); nunca baja del último conocido aquí.
+  if (window.A33SyncDb && typeof window.A33SyncDb.reservar === 'function' && event.id != null){
+    next = window.A33SyncDb.reservar('pos.saleSeq_' + String(event.id).replace(/[^A-Za-z0-9_]/g, '_'), next - 1);
+  }
 
   saleRecord.seqId = next;
   event.saleSeq = next;

@@ -132,8 +132,9 @@ async function exerciseOfflineNavigation(source,modulePath){
 }
 
 (async()=>{
-  check(await exerciseOfflineNavigation(pedidosSw,'pedidos'), 'Pedidos SW no resuelve navegación offline desde precaché.');
-  check(await exerciseOfflineNavigation(cdmSw,'centro-mando'), 'CdM SW no resuelve navegación offline desde precaché.');
+  // Etapa 3C (refactor SQLite): sin modo sin conexión; los SW son el de retiro.
+  check(require('./publication-contract.cjs').isRetiredSw(pedidosSw), 'El SW de Pedidos debe ser el de retiro.');
+  check(require('./publication-contract.cjs').isRetiredSw(cdmSw), 'El SW de CdM debe ser el de retiro.');
   if (failures.length){
     console.error('PEDIDOS RÁPIDOS ETAPA 4 JSON/PWA SMOKE FAIL');
     failures.forEach(failure => console.error('- ' + failure));

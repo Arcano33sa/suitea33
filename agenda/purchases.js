@@ -1376,11 +1376,7 @@
       if (record) fillForm(record,{focus:false});
       render();
     });
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js?v=4.20.98&r=5').catch(function(error){
-        console.warn('Agenda SW no disponible', error);
-      });
-    }
+    // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
     window.A33AgendaPurchases = Object.freeze({
       open: openPurchase,
       reload: function(){ return loadMaterials().then(function(){ render(); }); },

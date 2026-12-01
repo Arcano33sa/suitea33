@@ -147,11 +147,9 @@ let browser;
   assert.ok(await page.evaluate(()=>document.querySelector('main').getBoundingClientRect().top>=document.querySelector('.a33-header').getBoundingClientRect().bottom),'El encabezado no tapa el contenido');
   await page.screenshot({path:'/tmp/a33-exportaciones-e2-mobile.png',fullPage:true});
   await page.setViewportSize({width:1365,height:1000});await page.evaluate(()=>{A33Theme.apply('dark');scrollTo(0,0);});await page.screenshot({path:'/tmp/a33-exportaciones-e2-desktop.png',fullPage:true});
-  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-  await context.setOffline(true);await page.reload();await page.waitForFunction(()=>!document.getElementById('finance-exports-fields').disabled);
+  // Refactor SQLite E3C: sin Service Worker ni modo sin conexión; la recarga es en línea.
+  await page.reload();await page.waitForFunction(()=>!document.getElementById('finance-exports-fields').disabled);
   assert.equal(await page.locator('#finance-export-report option').count(),14);
-  assert.equal(await page.evaluate(()=>caches.has('a33-e2-preserve-cache')),true);
-  await context.setOffline(false);
   await page.goto(origin+'/finanzas/');await page.waitForFunction(()=>!!finCachedData && document.getElementById('recibos-editor')?.dataset.pendingBound==='1');
   assert.equal(await page.locator('#btn-import-pos-closures').count(),1);
   assert.equal(await page.locator('button').filter({hasText:/Exportar.*Excel|Compartir Excel|Imprimir\/PDF/}).count(),0);

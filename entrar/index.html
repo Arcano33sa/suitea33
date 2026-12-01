@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Entrar · Suite A33</title>
+  <meta name="theme-color" content="#000000">
+  <script src="/assets/js/a33-theme.js?v=4.20.98&r=7"></script>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-a33-192.png">
+  <link rel="apple-touch-icon" href="/icon-a33-192.png">
+  <link rel="stylesheet" href="/assets/css/a33-theme.css?v=4.20.98&r=7">
+  <style>
+    :where(html, body, body *) { touch-action: manipulation; }
+    *{box-sizing:border-box;}
+    html,body{margin:0;min-height:100%;}
+    body{
+      min-height:100vh;display:flex;align-items:center;justify-content:center;
+      padding:calc(1.5rem + env(safe-area-inset-top)) 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
+      background:var(--a33-bg);color:var(--a33-text);
+      font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    .entrar-card{
+      width:100%;max-width:24rem;background:var(--a33-surface);
+      border:1px solid var(--a33-border);border-radius:24px;box-shadow:var(--a33-shadow);
+      padding:1.75rem 1.5rem 1.5rem;
+    }
+    .entrar-head{display:flex;align-items:center;gap:.9rem;margin-bottom:1.25rem;}
+    .entrar-head img{width:52px;height:52px;border-radius:999px;border:1px solid var(--a33-border);padding:4px;background:#000;}
+    .entrar-head h1{margin:0;font-size:1.15rem;letter-spacing:.06em;text-transform:uppercase;color:var(--a33-gold);}
+    .entrar-head p{margin:.15rem 0 0;font-size:.82rem;color:var(--a33-muted);}
+    label{display:block;font-size:.82rem;color:var(--a33-muted);margin:0 0 .35rem;}
+    .entrar-field{margin-bottom:1rem;}
+    input{
+      width:100%;min-height:44px;padding:.65rem .8rem;border-radius:12px;font:inherit;font-size:1rem;
+      border:1px solid var(--a33-border);background:var(--a33-surface-2);color:var(--a33-text);
+    }
+    input:focus{outline:2px solid var(--a33-gold);outline-offset:1px;}
+    button{
+      width:100%;min-height:46px;border:0;border-radius:999px;font:inherit;font-weight:600;cursor:pointer;
+      background:var(--a33-gold);color:#1a1206;margin-top:.25rem;
+    }
+    button[disabled]{opacity:.6;cursor:progress;}
+    .entrar-msg{min-height:1.25rem;margin:.9rem 0 0;font-size:.86rem;text-align:center;}
+    .entrar-msg.is-error{color:var(--a33-danger);}
+    .entrar-msg.is-info{color:var(--a33-muted);}
+  </style>
+</head>
+<body>
+  <main class="entrar-card" aria-labelledby="entrar-title">
+    <div class="entrar-head">
+      <img src="/icon-a33-192.png" alt="Arcano 33">
+      <div>
+        <h1 id="entrar-title">Suite A33</h1>
+        <p>Inicia sesión para continuar.</p>
+      </div>
+    </div>
+    <form id="entrar-form" novalidate>
+      <div class="entrar-field">
+        <label for="entrar-email">Correo</label>
+        <input id="entrar-email" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
+      </div>
+      <div class="entrar-field">
+        <label for="entrar-password">Contraseña</label>
+        <input id="entrar-password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button id="entrar-submit" type="submit">Entrar</button>
+      <p id="entrar-msg" class="entrar-msg" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+  <script src="/assets/js/a33-cuenta.js?v=4.20.98&r=1"></script>
+  <script src="/entrar/entrar.js?v=4.20.98&r=1"></script>
+</body>
+</html>

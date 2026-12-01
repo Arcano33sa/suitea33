@@ -165,19 +165,19 @@
     },
     {
       "file": "a33-exportaciones-e43-workers.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "vm",
       "versionLiterals": false,
-      "reason": "E4.3: precache, metadatos, activación controlada, instalación fallida y aislamiento de nuevos workers.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. E4.3: precache, metadatos, activación controlada, instalación fallida y aislamiento de nuevos workers.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
     {
       "file": "a33-exportaciones-e43-apertura-offline.browser.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "browser",
       "versionLiterals": false,
-      "reason": "E4.3: apertura, recarga, pestaña nueva y exportaciones offline de Finanzas y Analítica; almacenamiento y caché ajena preservados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. E4.3: apertura, recarga, pestaña nueva y exportaciones offline de Finanzas y Analítica; almacenamiento y caché ajena preservados.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
@@ -660,10 +660,10 @@
     },
     {
       "file": "a33-pos-inventario-lotes-cargados-etapa3-pwa-offline.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "vm",
       "versionLiterals": false,
-      "reason": "Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
@@ -741,46 +741,46 @@
     },
     {
       "file": "a33-pwa-e1-componentes-vigentes.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "vm",
       "versionLiterals": true,
-      "reason": "Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
     {
       "file": "a33-pwa-e2-offline.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "browser",
       "versionLiterals": true,
-      "reason": "Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
     {
       "file": "a33-pwa-e3-activacion-controlada.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "vm",
       "versionLiterals": true,
-      "reason": "Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
     {
       "file": "a33-pwa-e4-resultados.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "vm",
       "versionLiterals": false,
-      "reason": "Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
       "lastResult": "APROBADA",
       "group": "funcional"
     },
     {
       "file": "a33-publicacion-coherencia.smoke.cjs",
-      "classification": "vigente",
+      "classification": "historica",
       "mode": "static",
       "versionLiterals": false,
-      "reason": "Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica precache/offline/activación PWA que ya no existen. Ejecución aprobada en E2.4; cobertura limitada a los escenarios declarados.",
       "group": "publicacion",
       "lastResult": "APROBADA"
     },
@@ -1034,6 +1034,22 @@
       "versionLiterals": false,
       "reason": "E6.6: exportación integrada de disponibilidad sin conexión, valores no verificables y conservación de hojas anteriores.",
       "lastResult": "APROBADA",
+      "group": "funcional"
+    },
+    {
+      "file": "a33-exportaciones-botones-pwa-etapa1.browser.smoke.cjs",
+      "classification": "historica",
+      "mode": "browser",
+      "versionLiterals": false,
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); la prueba completa depende de SW/offline.",
+      "group": "funcional"
+    },
+    {
+      "file": "a33-pos-ventas-credito-e3-offline.browser.smoke.cjs",
+      "classification": "historica",
+      "mode": "browser",
+      "versionLiterals": false,
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); la prueba completa depende de SW/offline.",
       "group": "funcional"
     }
   ]

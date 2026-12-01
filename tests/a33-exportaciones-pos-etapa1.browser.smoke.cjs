@@ -143,12 +143,9 @@ let browser;
   await page.setViewportSize({width:1365,height:900});
   await page.evaluate(() => A33Theme.apply('dark'));
   await page.screenshot({path:'/tmp/a33-exportaciones-e1-desktop.png',fullPage:true});
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  await context.setOffline(true); await page.reload();
+  // Refactor SQLite E3C: sin Service Worker ni modo sin conexión; la recarga es en línea.
+  await page.reload();
   await page.waitForFunction(() => !document.getElementById('exports-fields').disabled);
-  assert.equal(await page.evaluate(() => caches.has('a33-other-module-marker')),true);
-  await context.setOffline(false);
   await page.goto(origin + '/pos/');
   await page.waitForFunction(() => document.querySelector('#sale-event option[value="17"]') || document.querySelector('#tbl-eventos tbody tr'));
   assert.equal(await page.locator('button').filter({hasText:/Exportar Excel|Excel cierre|PDF cierre|CSV Ventas|Excel Inv|Re-exportar Excel/}).count(),1,'Solo permanece la exportación obligatoria del cierre');

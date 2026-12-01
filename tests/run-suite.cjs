@@ -85,7 +85,12 @@ async function main(argv) {
       console.log(`NO_EJECUTADA ${row.file} (requiere --browser)`); continue;
     }
     const start = Date.now();
-    const result = await runProcess([path.join(__dirname, row.file)], timeout);
+    // Etapa 3C (refactor SQLite): las páginas exigen sesión; las pruebas de navegador reciben
+    // una sesión de prueba simulada en la página (ver tests/fixtures/sesion-prueba.cjs).
+    const args = row.mode === 'browser'
+      ? ['--require', path.join(__dirname, 'fixtures', 'sesion-prueba.cjs'), path.join(__dirname, row.file)]
+      : [path.join(__dirname, row.file)];
+    const result = await runProcess(args, timeout);
     results.push({ ...row, ...result, elapsedMs: Date.now() - start });
     console.log(`${result.status} ${row.file} (${Date.now() - start} ms)`);
     if (result.status !== 'APROBADA') console.log(result.output.match(/(?:AssertionError[^\n]*|(?:ReferenceError|TypeError|Error):[^\n]*)/)?.[0] || result.output.slice(-500));

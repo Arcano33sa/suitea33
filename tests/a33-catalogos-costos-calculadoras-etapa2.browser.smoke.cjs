@@ -157,18 +157,7 @@ let browser;
   });
   assert.deepEqual(identity, { linked:'complete', total:30, missing:'no_recipe' });
 
-  // El nuevo motor queda disponible en el precache de los tres módulos.
-  for (const page of [catalog, production, temporal]) {
-    await page.evaluate(() => navigator.serviceWorker.ready);
-    const cached = await page.evaluate(async () => !!(await caches.match('/assets/js/a33-catalog-costs.js?v=4.20.98&r=1')));
-    assert.equal(cached, true);
-  }
-  await context.setOffline(true);
-  for (const page of [production, temporal]) {
-    await page.reload();
-    await page.waitForFunction(() => document.getElementById('costo-unit-cost-small')?.dataset.catalogCostStatus === 'pending');
-    assert.equal(await page.locator('#costo-unit-cost-small').evaluate(el => el.readOnly), true);
-  }
+  // Refactor SQLite E3C: sin Service Worker ni modo sin conexión; ya no se verifica precache/offline.
   assert.deepEqual(errors, []);
   console.log('PASS Costos E2: Catálogo, solo lectura, guardado, actualización, producción/lote/inventario, Temporal, históricos, pendientes, identidad y offline.');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

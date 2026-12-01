@@ -155,5 +155,5 @@
   node('finance-export-refresh').addEventListener('click', refresh);
   node('finance-export-retry').addEventListener('click', refresh);
   refresh();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=4.20.98&r=3').catch(() => {});
+  // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
 })();

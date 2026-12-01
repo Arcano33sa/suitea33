@@ -10,6 +10,9 @@
 <meta content="#7b1818" name="theme-color"/>
 
 <script src="/assets/js/a33-theme.js?v=4.20.98&r=8"></script>
+<script src="/assets/js/a33-cuenta.js?v=4.20.98&r=2" data-a33-cuenta="requerida"></script>
+<script src="/assets/js/a33-sync.js?v=4.20.98&r=3"></script>
+<script src="/assets/js/a33-sync-db.js?v=4.20.98&r=6"></script>
 <link href="../icon-a33-192.png" rel="icon" sizes="192x192" type="image/png"/>
 <link href="../icon-a33-192.png" rel="apple-touch-icon"/>
 <script>
@@ -34,7 +37,7 @@
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="../assets/css/a33-header.css?v=4.20.98&amp;r=8" rel="stylesheet"/>
-<link href="../assets/css/a33-module-nav.css?v=4.20.98&amp;r=3" rel="stylesheet"/>
+<link href="../assets/css/a33-module-nav.css?v=4.20.98&amp;r=5" rel="stylesheet"/>
 <link href="style.css?v=4.20.98&amp;r=24" rel="stylesheet"/>
 <link rel="stylesheet" href="/assets/css/a33-theme.css?v=4.20.98&r=8" />
 <link rel="stylesheet" href="/assets/css/a33-notify.css?v=4.20.98&r=1">
@@ -144,6 +147,7 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 <header class="a33-header" role="banner" data-a33-module="configuracion" data-a33-context="configuracion">
 <a aria-label="Ir al Menú principal" class="a33-btn-menu" href="../index.html">⌂ Menú principal</a>
 <div class="a33-title">Configuración</div>
+<div data-a33-cuenta-slot style="margin-left:auto;min-width:0;"></div>
 <div class="a33-version" data-a33-fallback="v4.20.98" data-a33-version="1">v...</div>
 </header>
 <main class="cfg-main" role="main">
@@ -155,7 +159,7 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 <p class="cfg-shell-copy">Seleccioná una tarjeta para abrir su apartado. Al entrar, las demás opciones se ocultan y quedan disponibles los accesos para volver a Configuración o ir al Menú principal.</p>
 </div>
 </div>
-<div aria-label="Tarjetas de Configuración" class="cfg-tabs"><button aria-controls="cfg-panel-pwa" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="pwa" id="cfg-tab-pwa" type="button"><span class="cfg-tab-title">PWA</span><span class="cfg-tab-meta">Actualización central de la Suite</span></button><button aria-controls="cfg-panel-identity" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="identity" id="cfg-tab-identity" type="button"><span class="cfg-tab-title">Identidad</span><span class="cfg-tab-meta">Marca, datos generales y presentación</span></button><button aria-controls="cfg-panel-appearance" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="appearance" id="cfg-tab-appearance" type="button"><span class="cfg-tab-title">Apariencia</span><span class="cfg-tab-meta">Modo claro, oscuro o sistema</span></button><button aria-controls="cfg-panel-reports" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="reports" id="cfg-tab-reports" type="button"><span class="cfg-tab-title">Reportes</span><span class="cfg-tab-meta">Preferencias de reportes y salida</span></button><button aria-controls="cfg-panel-currency" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="currency" id="cfg-tab-currency" type="button"><span class="cfg-tab-title">Moneda</span><span class="cfg-tab-meta">Parámetros monetarios globales</span></button><button aria-controls="cfg-panel-backup" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="backup" id="cfg-tab-backup" type="button"><span class="cfg-tab-title">Respaldo</span><span class="cfg-tab-meta">Exportar e importar JSON</span></button></div>
+<div aria-label="Tarjetas de Configuración" class="cfg-tabs"><button aria-controls="cfg-panel-pwa" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="pwa" id="cfg-tab-pwa" type="button"><span class="cfg-tab-title">Versión</span><span class="cfg-tab-meta">Versión de la Suite y recarga</span></button><button aria-controls="cfg-panel-identity" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="identity" id="cfg-tab-identity" type="button"><span class="cfg-tab-title">Identidad</span><span class="cfg-tab-meta">Marca, datos generales y presentación</span></button><button aria-controls="cfg-panel-appearance" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="appearance" id="cfg-tab-appearance" type="button"><span class="cfg-tab-title">Apariencia</span><span class="cfg-tab-meta">Modo claro, oscuro o sistema</span></button><button aria-controls="cfg-panel-reports" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="reports" id="cfg-tab-reports" type="button"><span class="cfg-tab-title">Reportes</span><span class="cfg-tab-meta">Preferencias de reportes y salida</span></button><button aria-controls="cfg-panel-currency" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="currency" id="cfg-tab-currency" type="button"><span class="cfg-tab-title">Moneda</span><span class="cfg-tab-meta">Parámetros monetarios globales</span></button><button aria-controls="cfg-panel-backup" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="backup" id="cfg-tab-backup" type="button"><span class="cfg-tab-title">Respaldo</span><span class="cfg-tab-meta">Exportar e importar JSON</span></button><button aria-controls="cfg-panel-users" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="users" id="cfg-tab-users" type="button"><span class="cfg-tab-title">Usuarios</span><span class="cfg-tab-meta">Cuentas de acceso y registro de autoría</span></button><button aria-controls="cfg-panel-database" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="database" id="cfg-tab-database" type="button"><span class="cfg-tab-title">Base de datos</span><span class="cfg-tab-meta">Descargar copia SQLite del servidor</span></button><button aria-controls="cfg-panel-audit" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="audit" id="cfg-tab-audit" type="button"><span class="cfg-tab-title">Historial</span><span class="cfg-tab-meta">Quién hizo qué y cuándo</span></button></div>
 <div class="cfg-panels" hidden="">
 
 
@@ -170,53 +174,39 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 <div class="cfg-panel-head">
 <div>
 <p class="cfg-eyebrow">Primer apartado</p>
-<h2 id="cfg-pwa-title">Actualizaciones</h2>
+<h2 id="cfg-pwa-title">Versión de la Suite</h2>
 </div>
-<span class="cfg-badge">Motor central</span>
+<span class="cfg-badge">En línea</span>
 </div>
-<p class="cfg-copy">Consulta si hay una actualización disponible para la Suite. Podrás aplicarla cuando la búsqueda la detecte.</p>
-<div aria-label="Estado PWA de la Suite" class="cfg-pwa-dashboard">
+<p class="cfg-copy">La Suite funciona siempre conectada al servidor: cada vez que abres o recargas un módulo se carga la última versión publicada. No hay actualizaciones que buscar ni instalar.</p>
+<div aria-label="Versión de la Suite" class="cfg-pwa-dashboard">
 <article class="cfg-status-card cfg-pwa-stat">
-<span class="cfg-status-label">Estado</span>
-<strong id="cfg-pwa-status">Sin revisar</strong>
-<p class="cfg-status-copy">Resultado de la revisión de actualizaciones.</p>
+<span class="cfg-status-label">Versión</span>
+<strong id="cfg-version-label">v...</strong>
+<p class="cfg-status-copy">Versión publicada que se está usando.</p>
 </article>
 <article class="cfg-status-card cfg-pwa-stat">
-<span class="cfg-status-label">Última búsqueda</span>
-<strong id="cfg-pwa-last-check">Sin registros</strong>
-<p class="cfg-status-copy">Se mostrará en formato DD/MM/AAAA HH:mm.</p>
-</article>
-<article class="cfg-status-card cfg-pwa-stat">
-<span class="cfg-status-label">Última activación registrada</span>
-<strong id="cfg-pwa-last-update">Sin registros</strong>
-<p class="cfg-status-copy">Registro histórico de una activación confirmada. Esta fecha no indica la versión actual de los módulos.</p>
-<span class="cfg-status-label">Entrega de esta pantalla</span>
-<strong id="cfg-pwa-delivery">4.20.98 · PWA-E3</strong>
-<p class="cfg-status-copy">Compara este identificador con la entrega publicada. No confirma la versión de todos los módulos.</p>
+<span class="cfg-status-label">Pantalla cargada</span>
+<strong id="cfg-version-loaded">Sin registros</strong>
+<p class="cfg-status-copy">Momento en que se cargó esta pantalla (DD/MM/AAAA HH:mm).</p>
 </article>
 </div>
-<p id="cfg-pwa-activation-notice" class="cfg-copy" role="status" hidden></p>
-<details>
-<summary>Detalles técnicos por módulo</summary>
-<ul id="cfg-pwa-report" aria-label="Resultado por módulo" aria-live="polite"></ul>
-</details>
 <div class="cfg-actions cfg-actions--pwa">
-<button class="cfg-btn cfg-btn-primary" id="cfg-pwa-check" type="button">Buscar actualización</button>
-<button class="cfg-btn cfg-btn-primary" id="cfg-pwa-apply" type="button" disabled>Instalar actualización</button>
+<button class="cfg-btn cfg-btn-primary" id="cfg-version-reload" type="button">Recargar</button>
 </div>
 </article>
 <aside aria-labelledby="cfg-pwa-side-title" class="cfg-card cfg-panel cfg-side-panel">
 <div class="cfg-panel-head cfg-panel-head--stack">
 <div>
-<p class="cfg-eyebrow">Actualizaciones</p>
-<h2 id="cfg-pwa-side-title">Versión instalada</h2>
+<p class="cfg-eyebrow">Versión</p>
+<h2 id="cfg-pwa-side-title">Cómo se actualiza</h2>
 </div>
-<span class="cfg-badge cfg-badge--soft">Centralizado</span>
+<span class="cfg-badge cfg-badge--soft">Sin instalación</span>
 </div>
 <ul class="cfg-list">
-<li>Busca actualizaciones con conexión en los módulos registrados en este navegador.</li>
-<li>Permite aplicar una actualización pendiente de forma controlada.</li>
-<li>Muestra el resultado actual de la búsqueda y conserva por separado el historial de activaciones.</li>
+<li>La Suite ya no se guarda en el dispositivo para usarse sin conexión.</li>
+<li>Para ver una versión recién publicada basta con recargar la pantalla.</li>
+<li>Si el servidor no responde, la Suite muestra un aviso con la opción de reintentar.</li>
 </ul>
 </aside>
 </div>
@@ -894,6 +884,163 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 </ul>
 </aside>
 </div>
+</section>
+<section aria-hidden="true" aria-labelledby="cfg-tab-users" class="cfg-panel-view cfg-e73" data-panel="users" hidden="" id="cfg-panel-users" role="tabpanel">
+<div aria-label="Navegación del apartado" class="cfg-section-nav">
+<button class="cfg-nav-chip cfg-nav-chip--back" data-cfg-back="" type="button">← Configuración</button>
+<a aria-label="Ir al Menú principal" class="cfg-nav-chip cfg-nav-chip--home" href="../index.html">⌂ Menú principal</a>
+</div>
+<div class="cfg-view-grid">
+<article aria-labelledby="cfg-users-title" class="cfg-card cfg-panel cfg-panel--main">
+<div class="cfg-panel-head">
+<div>
+<p class="cfg-eyebrow">Apartado</p>
+<h2 id="cfg-users-title">Usuarios</h2>
+</div>
+<span class="cfg-badge cfg-badge--soft" id="cfg-users-count">—</span>
+</div>
+<p class="cfg-copy">Cuentas que pueden entrar a la Suite. Cada acción queda registrada con el usuario que la hizo. Por ahora no hay permisos: todos los usuarios pueden hacer lo mismo.</p>
+<ul class="cfg-users-list" id="cfg-users-list" aria-live="polite"></ul>
+<form aria-label="Formulario de usuario" class="cfg-users-form" id="cfg-users-form" novalidate="">
+<h3 class="cfg-form-section" id="cfg-users-form-title">Nuevo usuario</h3>
+<input id="cfg-users-id" type="hidden" value=""/>
+<div class="cfg-field-row">
+<label class="cfg-field">
+<span>Nombre</span>
+<input autocomplete="off" class="cfg-input" id="cfg-users-name" maxlength="120" placeholder="Nombre visible" type="text"/>
+</label>
+<label class="cfg-field">
+<span>Correo</span>
+<input autocapitalize="none" autocomplete="off" class="cfg-input" id="cfg-users-email" inputmode="email" maxlength="254" placeholder="correo@ejemplo.com" spellcheck="false" type="email"/>
+</label>
+</div>
+<label class="cfg-field">
+<span id="cfg-users-password-label">Contraseña (mínimo 8 caracteres)</span>
+<input autocomplete="new-password" class="cfg-input" id="cfg-users-password" maxlength="256" type="password"/>
+</label>
+<div class="cfg-form-actions">
+<button class="cfg-btn cfg-btn-primary" id="cfg-users-save" type="submit">Crear usuario</button>
+<button class="cfg-btn cfg-btn-ghost" hidden="" id="cfg-users-cancel" type="button">Cancelar edición</button>
+</div>
+<div class="cfg-form-hint" id="cfg-users-status" role="status"></div>
+</form>
+</article>
+<aside aria-labelledby="cfg-users-side-title" class="cfg-card cfg-panel cfg-side-panel">
+<div class="cfg-panel-head cfg-panel-head--stack">
+<div>
+<p class="cfg-eyebrow">Usuarios</p>
+<h2 id="cfg-users-side-title">Cómo funciona</h2>
+</div>
+<span class="cfg-badge cfg-badge--soft">En la nube</span>
+</div>
+<ul class="cfg-list">
+<li>Los usuarios se guardan en el servidor, no en este navegador.</li>
+<li>Un usuario desactivado no puede entrar y sus sesiones abiertas se cierran.</li>
+<li>Los usuarios no se borran: así se conserva el historial de quién hizo qué.</li>
+<li>Al cambiar una contraseña se cierran las sesiones abiertas de ese usuario.</li>
+<li>Siempre debe quedar al menos un usuario activo.</li>
+</ul>
+</aside>
+</div>
+</section><section aria-hidden="true" aria-labelledby="cfg-tab-database" class="cfg-panel-view cfg-e73" data-panel="database" hidden="" id="cfg-panel-database" role="tabpanel">
+<div aria-label="Navegación del apartado" class="cfg-section-nav">
+<button class="cfg-nav-chip cfg-nav-chip--back" data-cfg-back="" type="button">← Configuración</button>
+<a aria-label="Ir al Menú principal" class="cfg-nav-chip cfg-nav-chip--home" href="../index.html">⌂ Menú principal</a>
+</div>
+<div class="cfg-view-grid">
+<article aria-labelledby="cfg-database-title" class="cfg-card cfg-panel cfg-panel--main">
+<div class="cfg-panel-head">
+<div>
+<p class="cfg-eyebrow">Apartado</p>
+<h2 id="cfg-database-title">Base de datos</h2>
+</div>
+<span class="cfg-badge">SQLite</span>
+</div>
+<p class="cfg-copy">Descarga una copia completa de la base de datos del servidor en un archivo SQLite (.db), con la fecha y hora en el nombre. Se puede abrir con programas como DB Browser for SQLite.</p>
+<div class="cfg-actions">
+<button class="cfg-btn cfg-btn-primary" id="cfg-database-download" type="button">Descargar SQLite</button>
+</div>
+<div class="cfg-form-hint" id="cfg-database-status" role="status" aria-live="polite"></div>
+<h3 class="cfg-form-section">Subir datos de este dispositivo</h3>
+<p class="cfg-copy">Envía al servidor una copia de los datos guardados en este navegador (el mismo contenido del respaldo completo). La copia queda guardada aparte: todavía no se mezcla con los datos de la Suite ni cambia nada en este dispositivo.</p>
+<label class="cfg-field">
+<span>Nombre de este dispositivo</span>
+<input autocomplete="off" class="cfg-input" id="cfg-upload-device" maxlength="80" placeholder="Ej.: iPad de caja" type="text"/>
+</label>
+<div class="cfg-actions">
+<button class="cfg-btn cfg-btn-primary" id="cfg-upload-start" type="button">Subir datos locales</button>
+</div>
+<div class="cfg-form-hint" id="cfg-upload-status" role="status" aria-live="polite"></div>
+<h3 class="cfg-form-section">Subidas recibidas</h3>
+<ul class="cfg-upload-list" id="cfg-upload-list" aria-live="polite"></ul>
+</article>
+<aside aria-labelledby="cfg-database-side-title" class="cfg-card cfg-panel cfg-side-panel">
+<div class="cfg-panel-head cfg-panel-head--stack">
+<div>
+<p class="cfg-eyebrow">Base de datos</p>
+<h2 id="cfg-database-side-title">Qué incluye</h2>
+</div>
+<span class="cfg-badge cfg-badge--soft">En la nube</span>
+</div>
+<ul class="cfg-list">
+<li>Todos los datos guardados en el servidor y el registro de quién hizo qué.</li>
+<li>Los usuarios sin sus contraseñas: la copia no sirve para entrar a la Suite.</li>
+<li>Cada descarga queda registrada con el usuario que la hizo.</li>
+<li>Los datos que todavía viven solo en este navegador no están incluidos; para esos usa el apartado Respaldo.</li>
+<li>"Subir datos locales" guarda en el servidor una copia de lo que hay en este navegador, verificada con una huella SHA-256. No borra ni cambia nada aquí.</li>
+<li>Las subidas todavía no se aplican a la Suite: se usarán en la importación de una etapa posterior.</li>
+</ul>
+</aside>
+</div>
+</section><section aria-hidden="true" aria-labelledby="cfg-tab-audit" class="cfg-panel-view cfg-e73" data-panel="audit" hidden="" id="cfg-panel-audit" role="tabpanel">
+<div aria-label="Navegación del apartado" class="cfg-section-nav">
+<button class="cfg-nav-chip cfg-nav-chip--back" data-cfg-back="" type="button">← Configuración</button>
+<a aria-label="Ir al Menú principal" class="cfg-nav-chip cfg-nav-chip--home" href="../index.html">⌂ Menú principal</a>
+</div>
+<div class="cfg-view-grid">
+<article aria-labelledby="cfg-audit-title" class="cfg-card cfg-panel cfg-panel--main">
+<div class="cfg-panel-head">
+<div>
+<p class="cfg-eyebrow">Apartado</p>
+<h2 id="cfg-audit-title">Historial</h2>
+</div>
+<span class="cfg-badge cfg-badge--soft" id="cfg-audit-count">—</span>
+</div>
+<p class="cfg-copy">Registro de cada cambio guardado en el servidor: quién lo hizo, cuándo y qué cambió. No se puede editar ni borrar.</p>
+<div class="cfg-field-row">
+<label class="cfg-field"><span>Usuario</span><select class="cfg-input" id="cfg-audit-user"><option value="">Todos</option></select></label>
+<label class="cfg-field"><span>Tipo</span><select class="cfg-input" id="cfg-audit-entity">
+<option value="">Todos</option>
+<option value="record">Datos de los módulos</option>
+<option value="kv">Configuración y datos compartidos</option>
+<option value="users">Usuarios</option>
+<option value="auth">Inicios de sesión</option>
+<option value="upload">Subidas de dispositivos</option>
+<option value="database">Descargas de la base</option>
+</select></label>
+</div>
+<label class="cfg-check"><input id="cfg-audit-internos" type="checkbox"/> Mostrar reservas internas de números</label>
+<div class="cfg-actions"><button class="cfg-btn cfg-btn-primary" id="cfg-audit-refresh" type="button">Actualizar</button></div>
+<div class="cfg-form-hint" id="cfg-audit-status" role="status" aria-live="polite"></div>
+<ul class="cfg-audit-list" id="cfg-audit-list" aria-live="polite"></ul>
+<div class="cfg-actions"><button class="cfg-btn cfg-btn-ghost" hidden="" id="cfg-audit-more" type="button">Cargar más</button></div>
+</article>
+<aside aria-labelledby="cfg-audit-side-title" class="cfg-card cfg-panel cfg-side-panel">
+<div class="cfg-panel-head cfg-panel-head--stack">
+<div>
+<p class="cfg-eyebrow">Historial</p>
+<h2 id="cfg-audit-side-title">Cómo leerlo</h2>
+</div>
+<span class="cfg-badge cfg-badge--soft">En la nube</span>
+</div>
+<ul class="cfg-list">
+<li>Lo más reciente aparece primero.</li>
+<li>"Ver detalle" muestra cada campo que cambió con su valor anterior y el nuevo.</li>
+<li>"Combinó cambios" significa que dos dispositivos editaron lo mismo a la vez y se unieron ambos cambios.</li>
+<li>Las contraseñas nunca se guardan en el historial.</li>
+</ul>
+</aside>
+</div>
 </section></div>
 </section>
 </main>
@@ -910,14 +1057,17 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 </div>
 <input accept="application/json" id="backup-file-input" style="display:none;" type="file"/>
 <div aria-live="polite" class="a33-toast" id="a33-toast"></div>
-<script src="../assets/js/a33-release.js?v=4.20.98&amp;r=55"></script>
-<script src="../assets/js/a33-module-nav.js?v=4.20.98&amp;r=5"></script>
+<script src="../assets/js/a33-release.js?v=4.20.98&amp;r=58"></script>
+<script src="../assets/js/a33-module-nav.js?v=4.20.98&amp;r=6"></script>
 <script src="../assets/js/a33-storage.js?v=4.20.98&amp;r=22"></script>
 <script src="../assets/js/a33-product-integrity.js?v=4.20.98&amp;r=1"></script>
 <script src="../assets/js/a33-currency.js?v=4.20.98&amp;r=14"></script>
 <script src="../assets/js/a33-export-currency.js?v=4.20.98&amp;r=2"></script>
 <script src="../assets/js/a33-lot-code.js?v=4.20.98&amp;r=6"></script>
 <script src="../assets/js/a33-module-access.js?v=4.20.98&amp;r=15"></script>
-<script src="script.js?v=4.20.98&amp;r=44"></script>
+<script src="script.js?v=4.20.98&amp;r=46"></script>
+<script src="usuarios.js?v=4.20.98&amp;r=1"></script>
+<script src="base-datos.js?v=4.20.98&amp;r=2"></script>
+<script src="historial.js?v=4.20.98&amp;r=1"></script>
 </body>
 </html>

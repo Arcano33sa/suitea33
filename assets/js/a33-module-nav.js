@@ -189,11 +189,19 @@
       }
     });
 
+    // Usuario activo + "Cerrar sesión" (lo pinta a33-cuenta.js).
+    if (!header.querySelector('[data-a33-cuenta-slot]')) {
+      const accountSlot = document.createElement('div');
+      accountSlot.className = 'a33-module-account';
+      accountSlot.setAttribute('data-a33-cuenta-slot', '');
+      controls.appendChild(accountSlot);
+    }
     controls.appendChild(toggle);
     if (version) controls.appendChild(version);
     header.appendChild(controls);
     header.appendChild(panel);
     initContext(header, String(header.dataset.a33Context || '').trim());
+    if (g.A33Cuenta && typeof g.A33Cuenta.renderChip === 'function') g.A33Cuenta.renderChip();
 
     function syncHeaderHeight() {
       document.documentElement.style.setProperty('--a33-module-header-height', header.offsetHeight + 'px');

@@ -103,11 +103,8 @@ let browser;
   assert.deepEqual(await snapshot(),before,'Las cuatro pantallas no migran productos ni modifican datos/históricos/preferencias');
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>{A33Theme.apply('light');document.querySelectorAll('.a33-notice').forEach(item=>item.remove());scrollTo(0,0);});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/tmp/a33-exportaciones-e3-mobile.png',fullPage:true});
-  // Las cuatro nuevas pantallas abren sin red y conservan las cachés ajenas.
-  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-  await context.setOffline(true);
-  for(const module of ['analitica','pedidos','lotes','catalogos']){await page.goto(origin+`/exportaciones/${module}.html`);await page.waitForFunction(()=>!document.getElementById('module-export-fields').disabled);assert.equal(await page.evaluate(()=>caches.has('a33-e3-other-module')),true);}
-  await context.setOffline(false);
+  // Refactor SQLite E3C: sin modo sin conexión; las cuatro pantallas abren en línea.
+  for(const module of ['analitica','pedidos','lotes','catalogos']){await page.goto(origin+`/exportaciones/${module}.html`);await page.waitForFunction(()=>!document.getElementById('module-export-fields').disabled);}
   // Los módulos siguen funcionando sin sus antiguos botones.
   for(const module of ['analitica','pedidos','lotes','catalogos']){
     await page.goto(origin+`/${module}/`);

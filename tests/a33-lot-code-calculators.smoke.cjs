@@ -51,7 +51,7 @@ assert.ok(!loadHistorical.includes("commitConsecutivoDespuesDeGuardar"), "Cargar
 assert.ok(temporal.includes("v.format !== 'new'"), "Temporal debe exigir regeneración explícita antes de guardar desde histórico");
 assert.ok(temporal.includes("No se sobrescribió ni se duplicó"), "Temporal debe bloquear colisiones sin sobrescribir");
 
-assert.ok(sw.includes("a33-lot-code.js"), "La PWA de Producción debe precachear el generador central");
+assert.ok(require('./publication-contract.cjs').isRetiredSw(sw), "Etapa 3C: el SW de Producción debe ser el de retiro");
 
 const kislev = lotCode.generate({ productionDate: "2025-12-10", consecutiveNumber: 1 });
 assert.strictEqual(kislev.code, "A33KIS5786-0xx1");

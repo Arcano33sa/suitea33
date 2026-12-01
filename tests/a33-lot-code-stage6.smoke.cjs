@@ -90,9 +90,7 @@ for (const rel of swPaths) {
   assert.ok(!source.includes("localStorage"));
   assert.ok(!source.includes("indexedDB"));
 }
-assert.ok(read("calculadora/sw.js").includes("a33-lot-code.js"));
-assert.ok(read("calculadora_temporal/sw.js").includes("a33-lot-code.js"));
-assert.ok(read("lotes/sw.js").includes("a33-lot-code.js"));
-assert.ok(read("pos/sw.js").includes("a33-lot-code.js"));
+// Etapa 3C (refactor SQLite): sin precache; todos los SW son el de retiro.
+for (const rel of swPaths) assert.ok(require('./publication-contract.cjs').isRetiredSw(read(rel)), rel + " debe ser el SW de retiro");
 
 console.log("A33 lot code stage 6 hardening smoke: OK");

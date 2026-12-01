@@ -2938,11 +2938,7 @@ function installSmokeHooks(inv){
 
 
 function registerServiceWorker() {
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker
-      .register("./sw.js?v=4.20.98&r=2")
-      .catch((err) => console.error("SW error", err));
-  }
+  // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

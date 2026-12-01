@@ -4,6 +4,7 @@
   - Sirve el frontend estático desde la raíz del repo.
   - Enruta /api/* a los handlers de api/ con la misma firma que Vercel (req, res).
   - Nunca sirve código del backend, datos, dependencias ni archivos ocultos.
+  - Aplica el mismo bloqueo global que middleware.js en Vercel: sin sesión, nada salvo /entrar/.
 
   Uso: npm run dev   (PORT=3333 por defecto)
 */
@@ -13,6 +14,7 @@ const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const API_DIR = path.join(ROOT_DIR, 'api');
+const gate = require('../api/_lib/gate');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -36,7 +38,7 @@ const MIME_TYPES = {
 };
 
 // Primer segmento de ruta que nunca se sirve como estático.
-const BLOCKED_TOP_LEVEL = new Set(['api', 'data', 'node_modules', 'scripts', 'package.json', 'package-lock.json', 'vercel.json']);
+const BLOCKED_TOP_LEVEL = new Set(['api', 'data', 'node_modules', 'scripts', 'package.json', 'package-lock.json', 'vercel.json', 'middleware.js']);
 
 function isBlockedStaticPath(relPath){
   const parts = relPath.split('/').filter(Boolean);
@@ -137,6 +139,18 @@ function createDevServer(){
     catch(_){ return sendText(res, 400, 'Solicitud inválida'); }
 
     const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
+    if (!isApi){
+      const verdict = gate.decide({ pathname: url.pathname, search: url.search, cookie: req.headers.cookie, accept: req.headers.accept });
+      if (verdict.action !== 'allow'){
+        res.setHeader('Cache-Control', 'no-store');
+        if (verdict.action === 'redirect'){
+          res.statusCode = 302;
+          res.setHeader('Location', verdict.location);
+          return res.end();
+        }
+        return sendText(res, 401, 'Sesión requerida.');
+      }
+    }
     Promise.resolve(isApi ? handleApi(req, res, url) : handleStatic(req, res, url)).catch(error => {
       // eslint-disable-next-line no-console
       console.error('[dev-server]', error);

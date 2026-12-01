@@ -48,7 +48,8 @@ assert(!/background:#fff;/.test(css), 'Persisten fondos blancos fijos fuera del 
 assert(app.includes('function refreshAppearance()'), 'Falta reaplicación robusta de Apariencia');
 
 
-assert(app.includes("navigator.serviceWorker.register(swUrl, { scope:'./', updateViaCache:'none' })"), 'Registro SW robusto ausente');
+// Etapa 3C (refactor SQLite): sin Service Worker; el módulo ya no lo registra.
+assert(!app.includes('navigator.serviceWorker.register('), 'CdM no debe registrar Service Worker');
 assert(app.includes('window.__A33_CDM_STAGE5'), 'Diagnóstico Etapa 5 ausente');
 
 assert.strictEqual(manifest.scope, './', 'scope PWA incorrecto');
@@ -61,14 +62,10 @@ for (const icon of manifest.icons) {
 }
 assert(fs.existsSync(path.join(root, 'centro-mando/offline.html')), 'Fallback offline ausente');
 
-assert(sw.includes("const MODULE = 'centro-mando'"), 'SW no está acotado al módulo');
-assert(sw.includes("'./offline.html'"), 'Offline no precacheado');
-assert(sw.includes('await self.skipWaiting()'), 'SW nuevo no activa actualización');
-assert(sw.includes('await self.clients.claim()'), 'SW no reclama clientes tras actualización');
-assert(sw.includes('isCriticalAsset'), 'SW no usa estrategia anti-caché fantasma');
+assert(require('./publication-contract.cjs').isRetiredSw(sw), 'El SW de CdM debe ser el de retiro');
 
 assert(!legacyIndex.includes("k.indexOf('centro-mando') >= 0"), 'Ruta legacy borra el cache oficial nuevo');
-assert(!legacySw.includes("'centro-mando'"), 'SW legacy borra el cache oficial nuevo');
+assert(require('./publication-contract.cjs').isRetiredSw(legacySw), 'El SW legacy debe ser el de retiro');
 assert(legacyIndex.includes('../centro-mando/index.html'), 'Ruta legacy no redirige a ruta oficial');
 
 const forbidden = /checklist|recordatorio|recomendaci[oó]n|top productos|mini radar/i;

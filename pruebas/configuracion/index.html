@@ -5,6 +5,9 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <title>Suite A33 · Configuración</title>
+<script src="/assets/js/a33-cuenta.js?v=4.20.98&r=2" data-a33-cuenta="requerida"></script>
+<script src="/assets/js/a33-sync.js?v=4.20.98&r=3"></script>
+<script src="/assets/js/a33-sync-db.js?v=4.20.98&r=6"></script>
 <meta content="Módulo Configuración de Suite A33. Organiza PWA, Identidad, Apariencia, Reportes, Moneda y Respaldo en un solo lugar." name="description"/>
 <meta content="#7b1818" name="theme-color"/>
 
@@ -53,7 +56,7 @@
 <p class="cfg-shell-copy">Seleccioná una tarjeta para abrir su apartado. Al entrar, las demás opciones se ocultan y quedan disponibles los accesos para volver a Configuración o ir al Menú principal.</p>
 </div>
 </div>
-<div aria-label="Tarjetas de Configuración" class="cfg-tabs"><button aria-controls="cfg-panel-pwa" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="pwa" id="cfg-tab-pwa" type="button"><span class="cfg-tab-title">PWA</span><span class="cfg-tab-meta">Actualización central de la Suite</span></button><button aria-controls="cfg-panel-identity" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="identity" id="cfg-tab-identity" type="button"><span class="cfg-tab-title">Identidad</span><span class="cfg-tab-meta">Marca, datos generales y presentación</span></button><button aria-controls="cfg-panel-appearance" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="appearance" id="cfg-tab-appearance" type="button"><span class="cfg-tab-title">Apariencia</span><span class="cfg-tab-meta">Modo claro, oscuro o sistema</span></button><button aria-controls="cfg-panel-reports" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="reports" id="cfg-tab-reports" type="button"><span class="cfg-tab-title">Reportes</span><span class="cfg-tab-meta">Preferencias de reportes y salida</span></button><button aria-controls="cfg-panel-currency" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="currency" id="cfg-tab-currency" type="button"><span class="cfg-tab-title">Moneda</span><span class="cfg-tab-meta">Parámetros monetarios globales</span></button><button aria-controls="cfg-panel-backup" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="backup" id="cfg-tab-backup" type="button"><span class="cfg-tab-title">Respaldo</span><span class="cfg-tab-meta">Exportar e importar JSON</span></button></div>
+<div aria-label="Tarjetas de Configuración" class="cfg-tabs"><button aria-controls="cfg-panel-pwa" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="pwa" id="cfg-tab-pwa" type="button"><span class="cfg-tab-title">Versión</span><span class="cfg-tab-meta">Versión de la Suite y recarga</span></button><button aria-controls="cfg-panel-identity" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="identity" id="cfg-tab-identity" type="button"><span class="cfg-tab-title">Identidad</span><span class="cfg-tab-meta">Marca, datos generales y presentación</span></button><button aria-controls="cfg-panel-appearance" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="appearance" id="cfg-tab-appearance" type="button"><span class="cfg-tab-title">Apariencia</span><span class="cfg-tab-meta">Modo claro, oscuro o sistema</span></button><button aria-controls="cfg-panel-reports" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="reports" id="cfg-tab-reports" type="button"><span class="cfg-tab-title">Reportes</span><span class="cfg-tab-meta">Preferencias de reportes y salida</span></button><button aria-controls="cfg-panel-currency" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="currency" id="cfg-tab-currency" type="button"><span class="cfg-tab-title">Moneda</span><span class="cfg-tab-meta">Parámetros monetarios globales</span></button><button aria-controls="cfg-panel-backup" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="backup" id="cfg-tab-backup" type="button"><span class="cfg-tab-title">Respaldo</span><span class="cfg-tab-meta">Exportar e importar JSON</span></button></div>
 <div class="cfg-panels" hidden="">
 
 
@@ -68,44 +71,39 @@
 <div class="cfg-panel-head">
 <div>
 <p class="cfg-eyebrow">Primer apartado</p>
-<h2 id="cfg-pwa-title">PWA</h2>
+<h2 id="cfg-pwa-title">Versión de la Suite</h2>
 </div>
-<span class="cfg-badge">Motor central</span>
+<span class="cfg-badge">En línea</span>
 </div>
-<p class="cfg-copy">Actualización y control de la versión instalada de la Suite. Este apartado ejecuta la búsqueda central de Service Workers registrados, guarda la última búsqueda, detecta si hay actualización pendiente y permite aplicarla de forma controlada.</p>
-<div aria-label="Estado PWA de la Suite" class="cfg-pwa-dashboard">
+<p class="cfg-copy">La Suite funciona siempre conectada al servidor: cada vez que abres o recargas un módulo se carga la última versión publicada. No hay actualizaciones que buscar ni instalar.</p>
+<div aria-label="Versión de la Suite" class="cfg-pwa-dashboard">
 <article class="cfg-status-card cfg-pwa-stat">
-<span class="cfg-status-label">Estado</span>
-<strong id="cfg-pwa-status">Sin revisar</strong>
-<p class="cfg-status-copy">Estado central de revisión PWA.</p>
+<span class="cfg-status-label">Versión</span>
+<strong id="cfg-version-label">v...</strong>
+<p class="cfg-status-copy">Versión publicada que se está usando.</p>
 </article>
 <article class="cfg-status-card cfg-pwa-stat">
-<span class="cfg-status-label">Última búsqueda</span>
-<strong id="cfg-pwa-last-check">Sin registros</strong>
-<p class="cfg-status-copy">Se mostrará en formato DD/MM/AAAA HH:mm.</p>
-</article>
-<article class="cfg-status-card cfg-pwa-stat">
-<span class="cfg-status-label">Última actualización</span>
-<strong id="cfg-pwa-last-update">Sin registros</strong>
-<p class="cfg-status-copy">Solo cambia cuando se aplique correctamente una actualización.</p>
+<span class="cfg-status-label">Pantalla cargada</span>
+<strong id="cfg-version-loaded">Sin registros</strong>
+<p class="cfg-status-copy">Momento en que se cargó esta pantalla (DD/MM/AAAA HH:mm).</p>
 </article>
 </div>
 <div class="cfg-actions cfg-actions--pwa">
-<button class="cfg-btn cfg-btn-primary" id="cfg-pwa-check" type="button">Buscar actualizaciones</button>
+<button class="cfg-btn cfg-btn-primary" id="cfg-version-reload" type="button">Recargar</button>
 </div>
 </article>
 <aside aria-labelledby="cfg-pwa-side-title" class="cfg-card cfg-panel cfg-side-panel">
 <div class="cfg-panel-head cfg-panel-head--stack">
 <div>
-<p class="cfg-eyebrow">Actualizaciones</p>
-<h2 id="cfg-pwa-side-title">Motor central</h2>
+<p class="cfg-eyebrow">Versión</p>
+<h2 id="cfg-pwa-side-title">Cómo se actualiza</h2>
 </div>
-<span class="cfg-badge cfg-badge--soft">Centralizado</span>
+<span class="cfg-badge cfg-badge--soft">Sin instalación</span>
 </div>
 <ul class="cfg-list">
-<li>Busca actualizaciones disponibles para la Suite.</li>
-<li>Permite aplicar una actualización pendiente de forma controlada.</li>
-<li>Muestra última búsqueda, última actualización y estado actual.</li>
+<li>La Suite ya no se guarda en el dispositivo para usarse sin conexión.</li>
+<li>Para ver una versión recién publicada basta con recargar la pantalla.</li>
+<li>Si el servidor no responde, la Suite muestra un aviso con la opción de reintentar.</li>
 </ul>
 </aside>
 </div>
@@ -779,6 +777,6 @@
 <script src="../assets/js/a33-lot-code.js?v=4.20.98&amp;r=6"></script>
 <script src="../assets/js/a33-module-access.js?v=4.20.98&amp;r=16"></script>
 <script src="/assets/js/a33-toast.js?v=4.20.98&r=1"></script>
-<script src="script.js?v=4.20.98&amp;r=56"></script>
+<script src="script.js?v=4.20.98&amp;r=57"></script>
 </body>
 </html>

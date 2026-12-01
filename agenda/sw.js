@@ -1,53 +1,32 @@
-/* Suite A33 — Agenda · Compras/Calendario · cache aislada */
-try { importScripts('/assets/js/a33-release.js?v=4.20.98&r=54'); } catch (_) {}
-const VERSION = self.A33_RELEASE && self.A33_RELEASE.suiteVersion ? String(self.A33_RELEASE.suiteVersion) : '4.20.98';
-const REV = self.A33_RELEASE && self.A33_RELEASE.rev != null ? String(self.A33_RELEASE.rev) : '1';
-const CACHE = `a33-v${VERSION}-agenda-r${REV}-m9`;
-const PRECACHE = [
-  '/assets/js/a33-notify.js?v=4.20.98&r=1',
-  '/assets/js/a33-notify-bridge.js?v=4.20.98&r=2',
-  '/assets/css/a33-notify.css?v=4.20.98&r=1',
-  './',
-  './index.html?v=4.20.98&r=7',
-  './style.css?v=4.20.98&r=12',
-  './script.js?v=4.20.98&r=17',
-  './purchases.js?v=4.20.98&r=6',
-  './manifest.webmanifest?v=4.20.98&r=1',
-  './offline.html',
-  '../icon-a33-192.png',
-  '../icon-a33-512.png',
-  '/assets/js/a33-release.js?v=4.20.98&r=54',
-  '/assets/js/a33-storage.js?v=4.20.98&r=22',
-  '/assets/js/a33-materials.js?v=4.20.98&r=2',
-  '/assets/js/a33-theme.js?v=4.20.98&r=7',
-  '/assets/js/a33-module-nav.js?v=4.20.98&r=5',
-  '/assets/css/a33-header.css?v=4.20.98&r=7',
-  '/assets/css/a33-module-nav.css?v=4.20.98&r=3',
-  '/assets/css/a33-theme.css?v=4.20.98&r=7'
-];
-self.addEventListener('message', event => {
-  if (event.data && event.data.type === 'SKIP_WAITING') event.waitUntil(self.skipWaiting());
+/*
+  Suite A33 — Service Worker retirado (Refactor SQLite, Etapa 3C).
+
+  La Suite ya no funciona sin conexión: todo se sirve desde el servidor y exige sesión.
+  Este archivo existe solo para que los navegadores que ya tenían instalado el SW de este
+  módulo lo reemplacen por este, que:
+    1. no intercepta ninguna petición (no hay listener de fetch);
+    2. borra las cachés de la Suite (nombres a33-* / arcano33-*);
+    3. se desregistra y recarga las pestañas abiertas para que pasen por el servidor.
+  No toca los datos guardados por la Suite en el navegador; solo las cachés de archivos.
+*/
+'use strict';
+
+self.addEventListener('install', () => {
+  self.skipWaiting();
 });
-self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE)).then(() => { if (!self.registration.active) return self.skipWaiting(); })));
-self.addEventListener('activate', event => event.waitUntil((async()=>{
-  const keys = await caches.keys();
-  await Promise.all(keys.filter(key => key.includes('-agenda-') && key !== CACHE).map(key => caches.delete(key)));
-  await self.clients.claim();
-})()));
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  const inScope = url.pathname.startsWith(new URL(self.registration.scope).pathname) || url.pathname.startsWith('/assets/') || /icon-a33-(192|512)\.png$/.test(url.pathname);
-  if (!inScope) return;
-  if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request).then(response => {
-      const clone = response.clone(); caches.open(CACHE).then(cache => cache.put(event.request, clone)).catch(()=>{}); return response;
-    }).catch(() => caches.match(event.request).then(hit => hit || caches.match('./index.html?v=4.20.98&r=7')).then(hit => hit || caches.match('./offline.html'))));
-    return;
-  }
-  event.respondWith(caches.match(event.request).then(hit => hit || fetch(event.request).then(response => {
-    if (response && response.ok) caches.open(CACHE).then(cache => cache.put(event.request, response.clone())).catch(()=>{});
-    return response;
-  })));
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    try{
+      const names = await caches.keys();
+      await Promise.all(names
+        .filter((name) => /^(a33-|arcano33-)/i.test(String(name || '')))
+        .map((name) => caches.delete(name)));
+    }catch(_){ }
+    try{ await self.registration.unregister(); }catch(_){ }
+    try{
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: false });
+      windows.forEach((client) => { try{ client.navigate(client.url); }catch(_){ } });
+    }catch(_){ }
+  })());
 });

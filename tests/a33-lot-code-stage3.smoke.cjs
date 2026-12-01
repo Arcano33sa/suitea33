@@ -26,7 +26,7 @@ function functionBody(source, name, nextName) {
 assert.ok(lotesHtml.includes('/assets/js/a33-lot-code.js'), "Lotes debe cargar el generador central");
 assert.ok(lotesHtml.indexOf('a33-lot-code.js') < lotesHtml.indexOf('a33-production.js'), "Lotes debe cargar el código de lote antes de Producción");
 const lotesCacheRev = Number((lotesSw.match(/MODULE_CACHE_REV\s*=\s*'([0-9]+)'/) || [])[1]);
-assert.ok(lotesSw.includes('a33-lot-code.js'), "Lotes debe precachear el generador central");
+assert.ok(require('./publication-contract.cjs').isRetiredSw(lotesSw), "Etapa 3C: el SW de Lotes debe ser el de retiro");
 
 const canonical = functionBody(lotesJs, "canonicalBatchCode", "batchCodeIdentityKey");
 assert.ok(canonical.includes("parseBatchCode"), "Lotes debe canonizar por componentes");

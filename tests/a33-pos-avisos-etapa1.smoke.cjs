@@ -50,7 +50,8 @@ vm.runInContext(lock,context);
  await context.runWithSavingLockPOS({key:'venta',fn:async()=>{throw Error('Fallo');},onError:()=>{errorSeen=true;context.showToast('No se pudo guardar','error');}});
  assert(errorSeen);assert(!region().children.some(n=>n.className==='a33-notice is-process'));
  const html=read('pos/index.html'),sw=read('pos/sw.js');
- for(const asset of ['assets/js/a33-notify.js','assets/css/a33-notify.css','app.js']){assert(html.includes(asset));assert(sw.includes(asset));}
+ for(const asset of ['assets/js/a33-notify.js','assets/css/a33-notify.css','app.js'])assert(html.includes(asset));
+ assert(require('./publication-contract.cjs').isRetiredSw(sw),'Etapa 3C: el SW del POS debe ser el de retiro');
  assert(html.indexOf('a33-notify.js')<html.indexOf('src="app.js'));
  assert(!/(?<![\w.])(?:window\.)?alert\(/.test(app));assert(app.includes('confirm('));assert(app.includes('prompt('));
  console.log('PASS: estados, tiempos, texto seguro, sustitución, ventas, errores y precaché POS');

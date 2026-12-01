@@ -1,77 +1,32 @@
-/* Suite A33 — Service Worker (Calculadora Temporal) */
-try { importScripts('/assets/js/a33-release.js?v=4.20.98&r=54'); } catch (e) {}
+/*
+  Suite A33 — Service Worker retirado (Refactor SQLite, Etapa 3C).
 
-const SW_VERSION = (self.A33_RELEASE && self.A33_RELEASE.suiteVersion) ? String(self.A33_RELEASE.suiteVersion) : '4.20.98';
-const SW_REV = (self.A33_RELEASE && self.A33_RELEASE.rev !== undefined && self.A33_RELEASE.rev !== null) ? String(self.A33_RELEASE.rev) : '1';
-const MODULE = 'calculadora-temporal';
-const MODULE_CACHE_REV = '6';
-const CACHE_NAME = `a33-v${SW_VERSION}-${MODULE}-r${SW_REV}-m${MODULE_CACHE_REV}`;
-const PRECACHE_URLS = [
-  '/assets/js/a33-notify.js?v=4.20.98&r=1',
-  '/assets/js/a33-notify-bridge.js?v=4.20.98&r=2',
-  '/assets/css/a33-notify.css?v=4.20.98&r=1',
-  './',
-  './index.html?v=4.20.98&r=11',
-  './manifest.webmanifest?v=4.20.98&r=8',
-  './logo-icon-192.png',
-  './logo-icon-512.png',
-  '/assets/js/a33-release.js?v=4.20.98&r=54',
-  '/assets/js/a33-production.js?v=4.20.98&r=3',
-  '/assets/js/a33-storage.js?v=4.20.98&r=22',
-  '/assets/js/a33-catalog-costs.js?v=4.20.98&r=1',
-  '/assets/js/a33-lot-code.js?v=4.20.98&r=6',
-  '/assets/js/a33-currency.js?v=4.20.98&r=14',
-  '/assets/js/a33-presentations.js?v=4.20.98&r=15',
-  '/assets/js/a33-input-ux.js?v=4.20.98&r=7',
-  '/assets/js/a33-theme.js?v=4.20.98&r=7',
-  '/assets/js/a33-module-nav.js?v=4.20.98&r=5',
-  '/assets/css/a33-header.css?v=4.20.98&r=7',
-  '/assets/css/a33-module-nav.css?v=4.20.98&r=3',
-  '/assets/css/a33-theme.css?v=4.20.98&r=7'
-];
-function sameOrigin(url){ try { return url.origin === self.location.origin; } catch (_) { return false; } }
-function shouldCache(url){
-  try {
-    const scopePath = new URL(self.registration.scope).pathname;
-    return url.pathname.startsWith(scopePath) || url.pathname.startsWith('/assets/');
-  } catch (_) { return false; }
-}
-self.addEventListener('message', (event) => {
-  if (event && event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  La Suite ya no funciona sin conexión: todo se sirve desde el servidor y exige sesión.
+  Este archivo existe solo para que los navegadores que ya tenían instalado el SW de este
+  módulo lo reemplacen por este, que:
+    1. no intercepta ninguna petición (no hay listener de fetch);
+    2. borra las cachés de la Suite (nombres a33-* / arcano33-*);
+    3. se desregistra y recarga las pestañas abiertas para que pasen por el servidor.
+  No toca los datos guardados por la Suite en el navegador; solo las cachés de archivos.
+*/
+'use strict';
+
+self.addEventListener('install', () => {
+  self.skipWaiting();
 });
-self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    await cache.addAll(PRECACHE_URLS);
-    if (!self.registration.active) await self.skipWaiting();
-  })());
-});
+
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    const keys = await caches.keys();
-    const victims = keys.filter((name) => {
-      const value = String(name || '').toLowerCase();
-      return value.startsWith('a33-') && value.includes(`-${MODULE}`) && value !== CACHE_NAME.toLowerCase();
-    });
-    await Promise.all(victims.map((name) => caches.delete(name).catch(() => false)));
-    await self.clients.claim();
-  })());
-});
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (!sameOrigin(url)) return;
-  const isNavigation = event.request.mode === 'navigate' || event.request.destination === 'document';
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    try {
-      const response = await fetch(event.request);
-      if (response && response.status === 200 && shouldCache(url)) cache.put(event.request, response.clone()).catch(() => {});
-      return response;
-    } catch (_) {
-      return (await cache.match(event.request))
-        || (isNavigation ? (await cache.match('./index.html?v=4.20.98&r=11')) || (await cache.match('./')) : null)
-        || new Response('Offline', { status:503, headers:{'Content-Type':'text/plain; charset=utf-8'} });
-    }
+    try{
+      const names = await caches.keys();
+      await Promise.all(names
+        .filter((name) => /^(a33-|arcano33-)/i.test(String(name || '')))
+        .map((name) => caches.delete(name)));
+    }catch(_){ }
+    try{ await self.registration.unregister(); }catch(_){ }
+    try{
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: false });
+      windows.forEach((client) => { try{ client.navigate(client.url); }catch(_){ } });
+    }catch(_){ }
   })());
 });

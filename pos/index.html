@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>:where(html, body, body *) { touch-action: manipulation; }</style>
 <title>A33 POS</title>
+<script src="/assets/js/a33-cuenta.js?v=4.20.98&r=2" data-a33-cuenta="requerida"></script>
+<script src="/assets/js/a33-sync.js?v=4.20.98&r=3"></script>
+<script src="/assets/js/a33-sync-db.js?v=4.20.98&r=6"></script>
 <link rel="manifest" href="manifest.webmanifest?v=4.20.98&r=28">
 <link rel="apple-touch-icon" href="logo.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,7 +37,7 @@
 <link rel="stylesheet" href="/assets/css/a33-notify.css?v=4.20.98&r=1">
 <link rel="stylesheet" href="styles.css?v=4.20.98&r=28">
   <link rel="stylesheet" href="/assets/css/a33-header.css?v=4.20.98&r=13" />
-  <link rel="stylesheet" href="/assets/css/a33-module-nav.css?v=4.20.98&r=3" />
+  <link rel="stylesheet" href="/assets/css/a33-module-nav.css?v=4.20.98&r=5" />
   <link rel="stylesheet" href="/assets/css/a33-theme.css?v=4.20.98&r=13" />
   <script src="/assets/js/a33-theme.js?v=4.20.98&r=13"></script>
 </head>
@@ -1932,8 +1935,8 @@
 </nav>
 
 <script src="./vendor/xlsx.full.min.js?v=4.20.98&r=13"></script>
-  <script src="/assets/js/a33-release.js?v=4.20.98&r=57"></script>
-  <script src="/assets/js/a33-module-nav.js?v=4.20.98&r=5"></script>
+  <script src="/assets/js/a33-release.js?v=4.20.98&r=58"></script>
+  <script src="/assets/js/a33-module-nav.js?v=4.20.98&r=6"></script>
 
 <script src="/assets/js/a33-storage.js?v=4.20.98&r=22"></script>
   <script src="/assets/js/a33-currency.js?v=4.20.98&r=14"></script>
@@ -1968,19 +1971,8 @@
 <script src="/assets/js/a33-notify.js?v=4.20.98&r=1"></script>
 <script src="/assets/js/a33-notify-bridge.js?v=4.20.98&r=2"></script>
 <script src="/assets/js/a33-credit-finance.js?v=4.20.98&r=1"></script>
-<script src="app.js?v=4.20.98&r=58"></script>
+<script src="app.js?v=4.20.98&r=59"></script>
 <script src="/assets/js/a33-input-ux.js?v=4.20.98&r=13"></script>
-<script>
-  (function(){
-    const BUILD = (window.A33_VERSION || '4.20.98').toString();
-    const REV = (window.A33_ASSET_REV || '8').toString();
-    const SW_URL = './sw.js?v=' + encodeURIComponent(BUILD) + '&r=' + encodeURIComponent(REV);
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register(SW_URL).then((reg) => {
-      try{ reg.update(); }catch(_){ }
-    }).catch(()=>{});
-  })();
-</script>
 
 </body>
 </html>

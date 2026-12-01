@@ -5,6 +5,7 @@
   - El token no se guarda en localStorage: el navegador lo envía solo y JS no puede leerlo.
   - Revocación: cada petición recarga al usuario; si está inactivo o su session_version
     cambió (cambio de contraseña, cierre de sesiones), el token deja de valer.
+  - Vigencia: 12 horas; luego hay que volver a iniciar sesión.
   - Secreto: SUITE_SESSION_SECRET (obligatorio en Vercel). En local se genera y guarda en
     data/session-secret (ignorado por git).
 */
@@ -15,7 +16,7 @@ const { ROOT_DIR, ConfigError } = require('./config');
 const { appendHeader, isSecureRequest } = require('./http');
 
 const COOKIE_NAME = 'a33_sid';
-const SESSION_TTL_SECONDS = 14 * 24 * 60 * 60; // 14 días
+const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 horas (una jornada)
 const LOCAL_SECRET_PATH = path.join(ROOT_DIR, 'data', 'session-secret');
 const MIN_SECRET_LENGTH = 32;
 

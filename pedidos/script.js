@@ -3887,14 +3887,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 // --- Service worker (opcional) ---
 function registerServiceWorker() {
-  try {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./sw.js?v=4.20.98&r=3').catch((err) => {
-      console.warn('Pedidos: no se pudo registrar el Service Worker', err);
-    });
-  } catch (err) {
-    console.warn('Pedidos: error al registrar Service Worker', err);
-  }
+  // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
 }
 
 // E6.2: seguimiento acumulado independiente del estado, los precios y el inventario.

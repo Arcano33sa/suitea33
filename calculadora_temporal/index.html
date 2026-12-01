@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <title>Calculadora Temporal - Arcano 33</title>
+  <script src="/assets/js/a33-cuenta.js?v=4.20.98&r=2" data-a33-cuenta="requerida"></script>
+  <script src="/assets/js/a33-sync.js?v=4.20.98&r=3"></script>
+  <script src="/assets/js/a33-sync-db.js?v=4.20.98&r=6"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <style>:where(html, body, body *) { touch-action: manipulation; }</style>
   <meta name="theme-color" content="#111111" />
@@ -498,7 +501,7 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
 
   </style>
   <link rel="stylesheet" href="/assets/css/a33-header.css?v=4.20.98&r=7" />
-  <link rel="stylesheet" href="/assets/css/a33-module-nav.css?v=4.20.98&r=3" />
+  <link rel="stylesheet" href="/assets/css/a33-module-nav.css?v=4.20.98&r=5" />
   <link rel="stylesheet" href="/assets/css/a33-theme.css?v=4.20.98&r=7" />
 <link rel="stylesheet" href="/assets/css/a33-notify.css?v=4.20.98&r=1">
 <script src="/assets/js/a33-notify.js?v=4.20.98&r=1"></script>
@@ -790,8 +793,8 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
       </details>
     </div>
   </section>
-  <script src="/assets/js/a33-release.js?v=4.20.98&r=54"></script>
-  <script src="/assets/js/a33-module-nav.js?v=4.20.98&r=5"></script>
+  <script src="/assets/js/a33-release.js?v=4.20.98&r=58"></script>
+  <script src="/assets/js/a33-module-nav.js?v=4.20.98&r=6"></script>
 
 
 
@@ -2982,9 +2985,7 @@ function a33WireNumericInput(el, mode) {
     }
 
     function registerTemporalServiceWorker() {
-      if (!("serviceWorker" in navigator)) return;
-      navigator.serviceWorker.register("./sw.js?v=4.20.98&r=4")
-        .catch((error) => console.error("SW Calculadora Temporal error", error));
+      // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
     }
 
     async function init() {

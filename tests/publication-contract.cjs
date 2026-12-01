@@ -51,4 +51,10 @@ function inspectModule(module, overrides = {}) {
   assert(new RegExp('^a33-v'+release.suiteVersion.replaceAll('.','\\.')+'-'+name+'-r'+release.rev+'-m[0-9]+$').test(cacheId),'Identidad de caché incompatible');
   return {assets,entries,cacheId};
 }
-module.exports = {root,modules,read,precache,releaseData,inspectModule};
+// Etapa 3C (refactor SQLite): sin modo sin conexión; cada sw.js es el Service Worker de retiro
+// (no intercepta peticiones, borra cachés a33-* y se desregistra).
+function isRetiredSw(source) {
+  const s = String(source || '');
+  return s.includes('Service Worker retirado') && s.includes('registration.unregister()') && !/addEventListener\(\s*['"]fetch['"]/.test(s);
+}
+module.exports = {root,modules,read,precache,releaseData,inspectModule,isRetiredSw};

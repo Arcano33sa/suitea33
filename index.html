@@ -8,6 +8,9 @@
   <meta name="theme-color" content="#000000">
   
 <script src="/assets/js/a33-theme.js?v=4.20.98&r=7"></script>
+<script src="/assets/js/a33-cuenta.js?v=4.20.98&r=2" data-a33-cuenta="requerida"></script>
+<script src="/assets/js/a33-sync.js?v=4.20.98&r=3"></script>
+<script src="/assets/js/a33-sync-db.js?v=4.20.98&r=6"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icon-a33-192.png">
   <link rel="apple-touch-icon" href="icon-a33-192.png">
   <script>
@@ -597,6 +600,7 @@
         <h1>Suite A33 · Arcano 33</h1>
         <p>Panel interno para producción, control de lotes y ventas.</p>
       </div>
+      <div data-a33-cuenta-slot style="margin-left:auto;min-width:0;"></div>
     </header>
 
     <main>
@@ -819,7 +823,7 @@
   <input id="calc-only-file-input" type="file" accept="application/json" style="display:none;">
   <div id="a33-toast" class="a33-toast" aria-live="polite"></div>
 
-  <script src="/assets/js/a33-release.js?v=4.20.98&r=57"></script>
+  <script src="/assets/js/a33-release.js?v=4.20.98&r=58"></script>
   <script src="assets/js/a33-storage.js?v=4.20.98&r=22"></script>
   <script src="assets/js/a33-currency.js?v=4.20.98&r=14"></script>
   <script src="assets/js/a33-export-currency.js?v=4.20.98&r=2"></script>
@@ -1487,7 +1491,10 @@
       }
 
       // 2) localStorage / sessionStorage
-      clearSuiteStorageExceptCalculator(keepCalculator);
+      // Refactor SQLite E6: el reinicio limpia solo este dispositivo; los datos compartidos
+      // siguen en el servidor y se vuelven a cargar en la próxima apertura.
+      if (window.A33Sync && typeof window.A33Sync.soloLocal === 'function') window.A33Sync.soloLocal(() => clearSuiteStorageExceptCalculator(keepCalculator));
+      else clearSuiteStorageExceptCalculator(keepCalculator);
 
       // 3) caches (SW)
       await deleteAllSuiteCaches();

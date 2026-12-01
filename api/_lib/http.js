@@ -7,11 +7,12 @@
 const DEFAULT_BODY_LIMIT = 1024 * 1024; // 1 MB
 
 class HttpError extends Error {
-  constructor(status, code, message){
+  constructor(status, code, message, extra){
     super(message || code);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
+    if (extra && typeof extra === 'object') this.extra = extra; // campos adicionales para el cuerpo JSON
   }
 }
 
@@ -26,6 +27,25 @@ function sendJson(res, status, payload){
 
 function sendError(res, status, code, message, extra){
   sendJson(res, status, Object.assign({ ok: false, error: code, message: message || '' }, extra || {}));
+}
+
+/*
+  Descarga de un archivo (Buffer). Si el cliente acepta gzip, se comprime: en Vercel las
+  respuestas de funciones tienen un tope (~4,5 MB) y las bases SQLite/JSON comprimen mucho.
+*/
+function sendDownload(req, res, buffer, { contentType, fileName }){
+  const zlib = require('node:zlib');
+  const accepts = /\bgzip\b/i.test(String((req && req.headers && req.headers['accept-encoding']) || ''));
+  const body = accepts ? zlib.gzipSync(buffer, { level: 6 }) : buffer;
+  res.statusCode = 200;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', 'attachment; filename="' + String(fileName).replace(/"/g, '') + '"');
+  res.setHeader('Content-Length', String(body.length));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Vary', 'Accept-Encoding');
+  if (accepts) res.setHeader('Content-Encoding', 'gzip');
+  res.end(body);
 }
 
 function appendHeader(res, name, value){
@@ -103,7 +123,7 @@ function handler(methods, fn){
       return await fn(req, res);
     }catch(error){
       if (res.headersSent) return;
-      if (error instanceof HttpError) return sendError(res, error.status, error.code, error.message);
+      if (error instanceof HttpError) return sendError(res, error.status, error.code, error.message, error.extra);
       // eslint-disable-next-line no-console
       console.error('[A33 API]', req.method, req.url, error);
       if (error && error.code === 'CONFIG_ERROR') return sendError(res, 503, 'CONFIG_ERROR', 'Backend sin configurar.');
@@ -114,6 +134,7 @@ function handler(methods, fn){
 
 module.exports = {
   HttpError,
+  sendDownload,
   sendJson,
   sendError,
   appendHeader,

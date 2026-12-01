@@ -200,37 +200,8 @@ vm.runInContext(physicalBlock + `\nthis.api={
 
   // PWA coordinada para el módulo POS.
 
-  // Navegación offline: el SW vigente recupera el índice precacheado.
-  const urlsMatch = sw.match(/const PRECACHE_URLS = \[([\s\S]*?)\];/);
-  assert.ok(urlsMatch, 'No se encontró PRECACHE_URLS');
-  const precacheUrls = Array.from(urlsMatch[1].matchAll(/'([^']+)'/g), match => match[1]);
-  for (const url of precacheUrls){
-    const clean = url.split('?')[0];
-    let target = null;
-    if (clean === './') target = path.join(root, 'pos');
-    else if (clean.startsWith('./')) target = path.join(root, 'pos', clean.slice(2));
-    else if (clean.startsWith('/assets/')) target = path.join(root, clean.slice(1));
-    if (target) assert.ok(fs.existsSync(target), `Asset PWA inexistente: ${url}`);
-  }
-  const navStart = sw.indexOf('async function handleNavigate(request)');
-  const navEnd = sw.indexOf('async function handleAsset(request)', navStart);
-  assert.ok(navStart >= 0 && navEnd > navStart, 'No se pudo aislar handleNavigate');
-  const cachedIndex = {kind:'cached-index-etapa2'};
-  const swSandbox = {
-    CACHE_NAME:'test-pos-offline',
-    fetch:async()=>{ throw new Error('offline'); },
-    caches:{open:async()=>({
-      match:async key => String(key) === require('./publication-contract.cjs').precache(sw).find(url => url.startsWith('./index.html?')) ? cachedIndex : null,
-      put:async()=>true
-    })},
-    Response:class Response {
-      constructor(body, init){ this.body=body; this.status=init && init.status; this.headers=init && init.headers; }
-    }
-  };
-  vm.createContext(swSandbox);
-  vm.runInContext(`${sw.slice(navStart, navEnd)}\nthis.handleNavigate = handleNavigate;`, swSandbox);
-  const offlineResult = await swSandbox.handleNavigate({url:'https://suitea33.test/pos/ventas'});
-  assert.strictEqual(offlineResult, cachedIndex, 'La navegación offline no recupera el índice vigente');
+  // Etapa 3C (refactor SQLite): sin modo sin conexión; el SW del POS es el de retiro.
+  assert.ok(require('./publication-contract.cjs').isRetiredSw(sw), 'El SW del POS debe ser el de retiro');
 
   // Regresión estructural crítica.
   for (const token of [

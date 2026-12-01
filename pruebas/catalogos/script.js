@@ -1321,12 +1321,7 @@
   }
 
   function registerServiceWorker(){
-    if (!('serviceWorker' in navigator)) return;
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=4.20.98&r=9').then((reg)=>{
-        try{ reg.update(); }catch(_){ }
-      }).catch(() => {});
-    }, { once:true });
+    // Etapa 3C: sin Service Worker; la Suite exige conexión y sesión (ver /assets/js/a33-cuenta.js).
   }
 
   function escapeHtml(str){

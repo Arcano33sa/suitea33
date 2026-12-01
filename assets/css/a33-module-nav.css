@@ -29,6 +29,13 @@ body.a33-has-module-nav.a33-has-module-context{
   flex:0 0 auto;
 }
 
+.a33-module-account{
+  min-width:0;
+  margin-right:10px;
+}
+
+.a33-module-account:empty{ display:none; }
+
 .a33-module-toggle{
   display:inline-flex;
   align-items:center;
@@ -226,6 +233,7 @@ html[data-theme="light"] .a33-module-link.is-current{
   .a33-header--module-nav{ gap:8px; }
   .a33-header--module-nav .a33-title{ font-size:12px; letter-spacing:.04em; }
   .a33-module-controls{ gap:0; }
+  .a33-module-account{ margin-right:8px; }
   .a33-module-toggle{ padding:10px 11px; }
   .a33-module-panel{
     grid-template-columns:repeat(3, minmax(0, 1fr));

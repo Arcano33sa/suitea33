@@ -1,5 +1,15 @@
 # Pruebas de Suite A33
 
+## Login obligatorio y Service Workers retirados — Refactor SQLite E3C
+
+Todas las páginas cargan `/assets/js/a33-cuenta.js` en modo "requerida": la página queda oculta hasta que `/api/auth/me` confirma la sesión. Las pruebas de navegador anteriores usan servidores estáticos sin backend, así que `run-suite.cjs` les agrega `--require tests/fixtures/sesion-prueba.cjs`, que responde `/api/auth/me` dentro de la página con un usuario de prueba. Para ejecutar una sola prueba de navegador fuera del ejecutor:
+
+```sh
+node --require ./tests/fixtures/sesion-prueba.cjs tests/a33-backup-e31-exportacion.browser.smoke.cjs
+```
+
+Los `sw.js` de cada módulo son ahora el Service Worker de retiro (no interceptan peticiones, borran las cachés `a33-*` y se desregistran). Las pruebas que verificaban precache, navegación offline o activación PWA quedaron como `historica` en `catalogo.json`; las que mezclaban esas comprobaciones con pruebas funcionales verifican ahora que el SW sea el de retiro (`isRetiredSw` en `publication-contract.cjs`). Las pruebas del backend y del login están en `tests/backend/` (`npm run test:backend`).
+
 ## Lecturas del tablero financiero — E4.4
 
 `node tests/run-suite.cjs --test a33-finanzas-e44-lecturas.smoke.cjs` verifica fuentes vacías, ausencia de base POS, base sin inicializar, almacenes opcionales ausentes, fallos de apertura/lectura, resultados inválidos y aborto posterior al éxito de `getAll`. Comprueba que el tablero marque resultados parciales y no confunda una lectura fallida con ausencia de registros.

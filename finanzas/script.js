@@ -18352,7 +18352,9 @@ function rcCommitReceipt(candidate, expected, action){
               const n = parseInt(String(row.number == null ? '' : row.number).trim(), 10);
               if (Number.isFinite(n) && n > max) max = n;
             }
-            const next = max + 1;
+            let next = max + 1;
+            // Refactor SQLite E10: el consecutivo lo reserva el servidor (único entre dispositivos).
+            if (typeof window !== 'undefined' && window.A33SyncDb && typeof window.A33SyncDb.reservar === 'function') next = window.A33SyncDb.reservar('fin.receiptNumber', max);
             result.number = next <= 9999 ? String(next).padStart(4, '0') : String(next);
           } else if (current) result.number = current.number;
           else result.number = null;
@@ -21506,6 +21508,8 @@ async function createPosDailyCloseReversal(prevImport, reversingClosure, data) {
 }
 
 async function importPosDailyClosuresToFinanzas() {
+  // Refactor SQLite E10: traer primero lo importado por otros dispositivos (evita duplicar asientos).
+  try { if (typeof window !== 'undefined' && window.A33SyncDb && typeof window.A33SyncDb.poll === 'function') await window.A33SyncDb.poll(); } catch (_) {}
   const btn = document.getElementById('btn-import-pos-closures');
   const msg = document.getElementById('import-pos-closures-msg');
   const setMsg = (t) => { window.A33Notice.show(t); if (msg) msg.textContent = (t || '').toString(); };
