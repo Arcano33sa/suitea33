@@ -43,7 +43,7 @@ assert.ok(lotes.includes("batchCodeSearchTerms"));
 assert.ok(lotes.includes("batchCodeExcelText"));
 assert.ok(lotes.includes("...batchCodeSearchTerms(visibleCode)"));
 assert.ok(lotes.includes("...batchCodeSearchTerms(r.codigo || r.batchCode || '')"));
-assert.ok(lotes.includes("index === 1 ? 24"), "Excel de Lotes debe reservar ancho suficiente");
+assert.ok(lotes.includes("ws['!cols'] = [24,"), "Excel de Lotes debe reservar ancho suficiente para el código (primera columna)");
 
 const pos = fs.readFileSync(path.join(root, "pos/app.js"), "utf8");
 assert.ok(pos.includes("lotCodeExcelCellPOS"));

@@ -53,11 +53,12 @@ let browser;
   };
   await page.goto(url);await waitReady(page);
   const external=await context.newPage();await external.goto(origin+'/agenda/offline.html');
-  const mutate=async(key,id,patch)=>external.evaluate(({key,id,patch})=>{const payload=JSON.parse(localStorage.getItem(key));const rows=Array.isArray(payload)?payload:payload.records;const row=rows.find(r=>String(r.id)===String(id));Object.assign(row,patch);localStorage.setItem(key,JSON.stringify(payload));},{key,id,patch});
+  // La otra pestaña escribe y se espera a que la principal vea ese valor: localStorage llega a otras pestañas de forma asíncrona.
+  const mutate=async(key,id,patch)=>{const written=await external.evaluate(({key,id,patch})=>{const payload=JSON.parse(localStorage.getItem(key));const rows=Array.isArray(payload)?payload:payload.records;const row=rows.find(r=>String(r.id)===String(id));Object.assign(row,patch);const value=JSON.stringify(payload);localStorage.setItem(key,value);return value;},{key,id,patch});await page.waitForFunction(([key,value])=>localStorage.getItem(key)===value,[key,written]);};
   const stored=async(key)=>page.evaluate(k=>localStorage.getItem(k),key);
   const equalStored=async(key,before)=>assert.equal(await stored(key),before,'El conflicto no escribe '+key);
   // Agenda: edición ordinaria con updatedAt histórico sin cambiar.
-  await page.getByRole('button',{name:'Abrir Tarea',exact:true}).click();await page.locator('#agendaList article').filter({hasText:'Histórica E56'}).click();
+  await page.getByRole('button',{name:'Abrir Tarea',exact:true}).click();await page.locator('#agendaList article').filter({hasText:'Histórica E56'}).locator('h3').click();
   await page.locator('#agendaNotes').fill('Edición local E58');await mutate('a33_agenda_records_v1','legacy-task',{subject:'Cambio externo E58'});
   let before=await stored('a33_agenda_records_v1');await page.locator('#agendaSaveBtn').click();await equalStored('a33_agenda_records_v1',before);assert.equal(await page.locator('#agendaNotes').inputValue(),'Edición local E58');assert.match(await page.locator('#agendaPendingPanel [data-pending-warning]').innerText(),/cambió/);
   // Compra agrupada: el segundo guardado no modifica la copia actual del primer escritor.
@@ -74,7 +75,7 @@ let browser;
   before=await stored('arcano33_pedidos');await page.evaluate(()=>$('pedido-form').requestSubmit());await page.waitForFunction(()=>$('archived-notice').textContent.includes('cambió'));await equalStored('arcano33_pedidos',before);assert.equal(await page.locator('#clienteReferencia').inputValue(),'Referencia local E58');
   // Reabrir la fila vigente permite guardar; otra fila cambia durante la edición.
   await page.evaluate(id=>{editPedido(id);$('clienteReferencia').value='Referencia revisada E58';},orderId);
-  await external.evaluate(()=>{const k='arcano33_pedidos';const rows=JSON.parse(localStorage.getItem(k));rows.push({id:'order-other',codigo:'HIST-E58',nota:'independiente'});localStorage.setItem(k,JSON.stringify(rows));});
+  await external.evaluate(()=>{const k='arcano33_pedidos';const rows=JSON.parse(localStorage.getItem(k));rows.push({id:'order-other',codigo:'HIST-E58',nota:'independiente'});localStorage.setItem(k,JSON.stringify(rows));});await page.waitForFunction(()=>(localStorage.getItem('arcano33_pedidos')||'').includes('order-other'));
   await page.evaluate(()=>$('pedido-form').requestSubmit());await page.waitForFunction(()=>loadPedidos().some(r=>r.clienteReferencia==='Referencia revisada E58'));assert.equal(await page.evaluate(()=>loadPedidos().find(r=>r.id==='order-other').nota),'independiente');
   await page.evaluate(()=>{setPedidoModePED('rapido');ensureQuickHistoricalCustomerPED({customerId:'c-e56',customerName:'Cliente E56'});quickOrderItemsDraft=[{productId:'p-e56',productNameSnapshot:'Producto E56',cantidad:2,productSnapshot:{productId:'p-e56',name:'Producto E56'}}];renderQuickProductLinesPED();$('quick-delivery-date').value='2026-10-15';$('quick-order-form').requestSubmit();});
   await page.waitForFunction(()=>loadQuickOrdersPED().length===1);const quickId=await page.evaluate(()=>loadQuickOrdersPED()[0].id);await page.evaluate(id=>editQuickOrderPED(id),quickId);await page.locator('#quick-delivery-date').fill('2026-10-18');await mutate('arcano33_pedidos_rapidos_v1',quickId,{customerName:'Cliente externo E58'});

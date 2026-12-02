@@ -76,7 +76,7 @@ let browser;
   await page.locator('#agendaSaveBtn').click();assert.equal((await records(page)).length,2);assert.equal(await page.locator('#agendaSubject').inputValue(),'Tarea reintento E56');
   await page.evaluate(()=>{Storage.prototype.setItem=window.realSet;});await page.locator('#agendaSaveBtn').click();persisted=await records(page);assert.equal(persisted.length,3);assert.equal(persisted.find(r=>r.subject==='Tarea reintento E56').id,task.record.meta.id);
   // La tarea histórica conserva datos ocultos al actualizar tras una recuperación.
-  await page.locator('#agendaList article').filter({hasText:'Histórica E56'}).click();await page.locator('#agendaNotes').fill('Edición histórica E56');
+  await page.locator('#agendaList article').filter({hasText:'Histórica E56'}).locator('h3').click();await page.locator('#agendaNotes').fill('Edición histórica E56');
   const historical=(await copies(page,'a33_agenda_form_draft_v1_')).find(r=>r.record.meta.id==='legacy-task');
   await page.locator('.a33-context-back').click();await page.reload();await waitReady(page);await recover(page,'agendaPendingPanel',historical.key);await page.locator('#agendaSaveBtn').click();
   const legacy=(await records(page)).find(r=>r.id==='legacy-task');assert.equal(legacy.client,'Cliente histórico');assert.equal(legacy.pedido.price,9);assert.equal(legacy.pedido.quantity,2);
@@ -103,7 +103,7 @@ let browser;
   const other=(await copies(second,'a33_agenda_purchase_draft_v1_')).find(r=>r.record.fields.purchaseNotes==='Segunda pestaña E56');assert(other);assert.notEqual(other.key,purchase.key);
   // Recuperación de una edición cuyo registro cambia después: comprobar antes de guardar.
   await page.waitForFunction(()=>!document.getElementById('purchaseSaveBtn').disabled);
-  await page.locator('.a33-context-back').click();await page.getByRole('button',{name:'Abrir Reunión',exact:true}).click();await page.locator('#agendaList article').filter({hasText:'Reunión pendiente E56'}).click();await page.locator('#agendaNotes').fill('Edición pendiente E56');
+  await page.locator('.a33-context-back').click();await page.getByRole('button',{name:'Abrir Reunión',exact:true}).click();await page.locator('#agendaList article').filter({hasText:'Reunión pendiente E56'}).locator('h3').click();await page.locator('#agendaNotes').fill('Edición pendiente E56');
   const edit=(await copies(page,'a33_agenda_form_draft_v1_')).find(r=>r.record.meta.id===savedMeeting.id&&r.record.meta.mode==='edit');assert(edit);
   await page.locator('.a33-context-back').click();await page.reload();await waitReady(page);await recover(page,'agendaPendingPanel',edit.key);await page.locator('#agendaSubject').waitFor({state:'visible'});
   await second.evaluate(id=>{const store=JSON.parse(localStorage.getItem('a33_agenda_records_v1'));store.records.find(r=>r.id===id).notes='Cambio externo con misma fecha';localStorage.setItem('a33_agenda_records_v1',JSON.stringify(store));},savedMeeting.id);

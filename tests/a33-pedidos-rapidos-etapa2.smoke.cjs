@@ -15,7 +15,7 @@ const check = (condition, message) => { if (!condition) failures.push(message); 
 for (const id of [
   'pedido-mode-completo','pedido-mode-rapido','quick-order-form','quick-customer-search','quick-customer-select',
   'quick-delivery-date','quick-priority','quick-status','quick-product-select','quick-product-quantity','quick-product-add',
-  'quick-product-lines','quick-pending-list','quick-history','quick-history-list','quick-pending-more','quick-history-more','quick-export-btn'
+  'quick-product-lines','quick-pending-list','quick-history','quick-history-list','quick-pending-more','quick-history-more'
 ]) check(html.includes(`id="${id}"`), `Falta control ${id}.`);
 
 check((html.match(/class="[^"]*pedido-completo-view/g) || []).length === 3, 'Pedido completo no conserva sus tres bloques aislados.');

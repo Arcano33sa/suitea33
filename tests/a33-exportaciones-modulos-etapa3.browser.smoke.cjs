@@ -109,7 +109,7 @@ let browser;
   for(const module of ['analitica','pedidos','lotes','catalogos']){
     await page.goto(origin+`/${module}/`);
     if(module==='pedidos'){await page.waitForFunction(()=>document.querySelector('#pedido-demanda-panel'));await page.locator('#pedido-demanda-panel summary').click();await page.waitForFunction(()=>document.getElementById('pedido-demanda-status').textContent.includes('Total informativo'));}
-    if(module==='analitica') await page.waitForFunction(()=>document.getElementById('kpi-total-ventas').textContent.includes('300.00'));
+    if(module==='analitica'){await page.selectOption('#period-select','all');await page.waitForFunction(()=>document.getElementById('kpi-total-ventas').textContent.includes('300.00'));}
     if(module==='lotes') await page.waitForFunction(()=>document.querySelector('#lote-form'));
     if(module==='catalogos') await page.waitForFunction(()=>document.querySelector('#cat-add-product'));
     assert.equal(await page.locator('button').filter({hasText:/Exportar.*Excel|Compartir Excel|Descargar Excel/}).count(),0,`Botones retirados en ${module}`);

@@ -80,6 +80,17 @@ let browser;
     assert.ok(workbook.SheetNames.includes(sheet));
     return XLSX.utils.sheet_to_json(workbook.Sheets[sheet], {header:1});
   }
+  // "Resumen" se exporta desde el Excel consolidado de Exportaciones → Analítica (misma hoja y mismas filas).
+  async function consolidatedSummary(p) {
+    await p.click('#btn-export-consolidado');
+    const form = p.locator('#analytics-export-form');
+    await form.locator('[name="section"]').evaluateAll(inputs => inputs.forEach(input => { input.checked = input.value === 'Resumen'; }));
+    await form.locator('[type="submit"]').click();
+  }
+  async function openExports(p) {
+    await p.goto(origin + '/exportaciones/analitica.html');
+    await p.waitForFunction(() => !document.getElementById('module-export-fields').disabled);
+  }
   await page.goto(origin + '/analitica/index.html');
   await page.selectOption('#period-select', 'custom');
   await page.fill('#date-from','2026-10-10');
@@ -90,19 +101,7 @@ let browser;
   assert.ok((await page.locator('#kpi-utilidad-bruta').textContent()).includes('50.00'));
   assert.ok((await page.locator('#kpi-utilidad-despues-comision').textContent()).includes('16.00'));
   assert.ok((await page.locator('#kpi-comisiones-detalle').textContent()).includes('Banco histórico 5%'));
-  await context.setOffline(true);
-  const summary = await download(() => page.locator('#btn-export-resumen').click(), 'analitica_resumen.xlsx', 'Resumen');
-  assert.strictEqual(Number(summary.find(row => row[1] === 'Ventas totales')[2]), 80);
-  assert.strictEqual(Number(summary.find(row=>row[1]==='Utilidad bruta')[2]),50);
-  assert.strictEqual(Number(summary.find(row=>row[1]==='Comisiones determinadas')[2]),4);
-  assert.strictEqual(Number(summary.find(row=>row[1]==='Utilidad después de comisión')[2]),16);
-  assert.strictEqual(Number(summary.find(row => row[1] === 'Costo total')[2]), 60);
-  await page.locator('[data-tab="eventos"]').click();
-  const events = await download(() => page.locator('#btn-export-eventos').click(), 'analitica_eventos.xlsx', 'Eventos');
-  assert.strictEqual(events[1][1], '001-A'); assert.strictEqual(Number(events[1][3]), 80);
-  await page.locator('[data-tab="presentaciones"]').click();
-  const products = await download(() => page.locator('#btn-export-presentaciones').click(), 'analitica_productos.xlsx', 'Productos');
-  assert.strictEqual(products[1][1], '001-A'); assert.strictEqual(Number(products[1][9]), 80);
+  // Tablas de Analítica alineadas en escritorio y móvil.
   for(const [tab,body] of [['resumen','tbody-resumen-mensual'],['eventos','tbody-eventos'],['presentaciones','tbody-presentaciones']]){
     await page.locator('[data-tab="'+tab+'"]').click();
     assert.ok(await page.locator('#'+body+' tr').count());
@@ -119,7 +118,23 @@ let browser;
   await page.fill('#date-from','2026-10-21');await page.fill('#date-to','2026-10-21');await page.locator('#date-to').dispatchEvent('change');
   await page.waitForFunction(()=>document.getElementById('kpi-utilidad-despues-comision').textContent.includes('parcial'));
   assert.ok((await page.locator('#kpi-comisiones-estado').textContent()).includes('1'));
-  const unknown=await download(()=>page.locator('#btn-export-resumen').click(),'analitica_resumen.xlsx','Resumen');
+  // Las exportaciones de Analítica viven en Exportaciones → Analítica.
+  async function range(from,to){await page.selectOption('#period-select','custom');await page.fill('#date-from',from);await page.fill('#date-to',to);await page.locator('#date-to').dispatchEvent('change');}
+  await openExports(page);
+  await range('2026-10-10','2026-10-20');
+  await context.setOffline(true);
+  const summary = await download(() => consolidatedSummary(page), 'analitica_consolidada.xlsx', 'Resumen');
+  assert.strictEqual(Number(summary.find(row => row[1] === 'Ventas totales')[2]), 80);
+  assert.strictEqual(Number(summary.find(row=>row[1]==='Utilidad bruta')[2]),50);
+  assert.strictEqual(Number(summary.find(row=>row[1]==='Comisiones determinadas')[2]),4);
+  assert.strictEqual(Number(summary.find(row=>row[1]==='Utilidad después de comisión')[2]),16);
+  assert.strictEqual(Number(summary.find(row => row[1] === 'Costo total')[2]), 60);
+  const events = await download(() => page.locator('#btn-export-eventos').click(), 'analitica_eventos.xlsx', 'Eventos');
+  assert.strictEqual(events[1][1], '001-A'); assert.strictEqual(Number(events[1][3]), 80);
+  const products = await download(() => page.locator('#btn-export-presentaciones').click(), 'analitica_productos.xlsx', 'Productos');
+  assert.strictEqual(products[1][1], '001-A'); assert.strictEqual(Number(products[1][9]), 80);
+  await range('2026-10-21','2026-10-21');
+  const unknown=await download(()=>consolidatedSummary(page),'analitica_consolidada.xlsx','Resumen');
   assert.ok(unknown.some(row=>row.some(cell=>String(cell).startsWith('Parcial'))));
   const intact=await page.evaluate(()=>new Promise((resolve,reject)=>{
     const req=indexedDB.open('a33-pos');req.onsuccess=()=>{const db=req.result;const read=db.transaction('sales').objectStore('sales').getAll();read.onsuccess=()=>{resolve(read.result);db.close();};read.onerror=()=>reject(read.error);};

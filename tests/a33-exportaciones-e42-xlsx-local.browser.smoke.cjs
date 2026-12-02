@@ -72,18 +72,30 @@ let browser;
     assert.ok(workbook.SheetNames.includes(sheet));
     return XLSX.utils.sheet_to_json(workbook.Sheets[sheet], {header:1});
   }
+  // "Resumen" se exporta desde el Excel consolidado de Exportaciones → Analítica (misma hoja y mismas filas).
+  async function consolidatedSummary(p) {
+    await p.click('#btn-export-consolidado');
+    const form = p.locator('#analytics-export-form');
+    await form.locator('[name="section"]').evaluateAll(inputs => inputs.forEach(input => { input.checked = input.value === 'Resumen'; }));
+    await form.locator('[type="submit"]').click();
+  }
+  async function openExports(p) {
+    await p.goto(origin + '/exportaciones/analitica.html');
+    await p.waitForFunction(() => !document.getElementById('module-export-fields').disabled);
+  }
   await page.goto(origin + '/analitica/index.html');
   await page.selectOption('#period-select', 'all');
   await page.waitForFunction(() => document.getElementById('kpi-total-ventas').textContent.includes('180'));
   assert.strictEqual(await page.evaluate(() => XLSX.version), '0.18.5');
+  // Las exportaciones de Analítica viven en Exportaciones → Analítica.
+  await openExports(page);
+  await page.selectOption('#period-select', 'all');
   await context.setOffline(true);
-  const summary = await download(() => page.locator('#btn-export-resumen').click(), 'analitica_resumen.xlsx', 'Resumen');
+  const summary = await download(() => consolidatedSummary(page), 'analitica_consolidada.xlsx', 'Resumen');
   assert.strictEqual(Number(summary.find(row => row[1] === 'Ventas totales')[2]), 180);
   assert.strictEqual(Number(summary.find(row => row[1] === 'Costo total')[2]), 60);
-  await page.locator('[data-tab="eventos"]').click();
   const events = await download(() => page.locator('#btn-export-eventos').click(), 'analitica_eventos.xlsx', 'Eventos');
   assert.strictEqual(events[1][1], '001-A'); assert.strictEqual(Number(events[1][3]), 180);
-  await page.locator('[data-tab="presentaciones"]').click();
   const products = await download(() => page.locator('#btn-export-presentaciones').click(), 'analitica_productos.xlsx', 'Productos');
   assert.strictEqual(products[1][1], '001-A'); assert.strictEqual(Number(products[1][9]), 180);
   await context.setOffline(false);
@@ -91,7 +103,8 @@ let browser;
   await page.waitForFunction(() => typeof finExportReportWorkbook === 'function' && typeof XLSX !== 'undefined');
   assert.strictEqual(await page.evaluate(() => XLSX.version), '0.18.5');
   await context.setOffline(true);
-  const finance = await download(() => page.evaluate(() => finExportReportWorkbook('Prueba', [['Concepto','Importe'],['Venta aislada',180]], 'finanzas_e42.xlsx', 'Prueba E4.2')), 'finanzas_e42.xlsx', 'Prueba');
+  // El generador solo acepta las hojas de reportes de Finanzas (Balanza, Mayor, etc.).
+  const finance = await download(() => page.evaluate(() => finExportReportWorkbook('Balanza', [['Concepto','Importe'],['Venta aislada',180]], 'finanzas_e42.xlsx', 'Prueba E4.2')), 'finanzas_e42.xlsx', 'Balanza');
   assert.strictEqual(finance[1][1], 180);
   assert.deepStrictEqual(external.filter(url => !url.startsWith('https://fonts.googleapis.com/')), [], 'Peticiones externas inesperadas: ' + JSON.stringify(external));
   assert.deepStrictEqual(errors, [], 'Errores de página: ' + JSON.stringify(errors));

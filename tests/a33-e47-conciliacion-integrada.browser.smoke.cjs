@@ -113,21 +113,34 @@ let browser;
   assert.ok((await finance.locator('#tab-utilidad-neta').textContent()).includes('169.00'));
   for(const [id,value] of [['kpi-costos-ventas',90],['kpi-utilidad-bruta',210],['kpi-total-utilidad',180],['kpi-comisiones',4],['kpi-utilidad-despues-comision',176],['kpi-merma-final',7],['kpi-utilidad-despues-merma',169]])assert.ok((await analytics.locator('#'+id).textContent()).includes(value.toFixed(2)),id);
   async function workbook(page,action){const pending=page.waitForEvent('download');await action();const file=await pending;const stream=await file.createReadStream();const chunks=[];for await(const chunk of stream)chunks.push(chunk);return XLSX.read(Buffer.concat(chunks),{type:'buffer'});}
+  // "Resumen" se exporta desde el Excel consolidado de Exportaciones → Analítica (misma hoja y mismas filas).
+  async function consolidatedSummary(p) {
+    await p.click('#btn-export-consolidado');
+    const form = p.locator('#analytics-export-form');
+    await form.locator('[name="section"]').evaluateAll(inputs => inputs.forEach(input => { input.checked = input.value === 'Resumen'; }));
+    await form.locator('[type="submit"]').click();
+  }
+  async function openExports(p) {
+    await p.goto(origin + '/exportaciones/analitica.html');
+    await p.waitForFunction(() => !document.getElementById('module-export-fields').disabled);
+  }
+  // Las exportaciones de Analítica viven en Exportaciones → Analítica (otra pestaña; Analítica sigue abierta).
+  const exportsPage = await context.newPage(); exportsPage.setDefaultTimeout(15000);
+  await openExports(exportsPage);
+  await exportsPage.selectOption('#period-select','custom');await exportsPage.fill('#date-from','2026-10-01');await exportsPage.fill('#date-to','2026-10-31');await exportsPage.locator('#date-to').dispatchEvent('change');
   await context.setOffline(true);
-  const summaryBook=await workbook(analytics,()=>analytics.locator('#btn-export-resumen').click());
+  const summaryBook=await workbook(exportsPage,()=>consolidatedSummary(exportsPage));
   const summary=XLSX.utils.sheet_to_json(summaryBook.Sheets.Resumen,{header:1});
   for(const [label,value] of [['Ventas totales',300],['Costo total',120],['Utilidad total',180],['Utilidad bruta',210],['Comisiones determinadas',4],['Merma final (C$)',7],['Utilidad después de comisión y merma',169]])assert.strictEqual(Number(summary.find(row=>row[1]===label)[2]),value,label);
-  const scope=XLSX.utils.sheet_to_json(summaryBook.Sheets.Alcance,{header:1});assert.ok(scope.find(row=>row[0]==='Período')[1].includes('2026-10-31'));
-  await analytics.locator('[data-tab="eventos"]').click();
-  const eventsBook=await workbook(analytics,()=>analytics.locator('#btn-export-eventos').click());
+  const scope=XLSX.utils.sheet_to_json(summaryBook.Sheets.Alcance,{header:1});assert.strictEqual(scope.find(row=>row[0]==='Seleccionado · hasta')[1],'2026-10-31');
+  const eventsBook=await workbook(exportsPage,()=>exportsPage.locator('#btn-export-eventos').click());
   const eventRows=XLSX.utils.sheet_to_json(eventsBook.Sheets.Eventos,{header:1});
   const finalCol=eventRows[0].indexOf('Utilidad después de comisión y merma (C$)');
   assert.strictEqual(eventRows.slice(1).reduce((sum,row)=>sum+Number(row[finalCol]),0),169);
-  await analytics.locator('[data-tab="presentaciones"]').click();
-  const productsBook=await workbook(analytics,()=>analytics.locator('#btn-export-presentaciones').click());
+  const productsBook=await workbook(exportsPage,()=>exportsPage.locator('#btn-export-presentaciones').click());
   const productRows=XLSX.utils.sheet_to_json(productsBook.Sheets.Productos,{header:1});
   const preMermaCol=productRows[0].indexOf('Utilidad después de comisión (C$)');assert.strictEqual(productRows.slice(1).reduce((sum,row)=>sum+Number(row[preMermaCol]),0),176);
-  for(const book of [summaryBook,eventsBook,productsBook])assert.ok(book.SheetNames.includes('Merma final'));
+  for(const book of [eventsBook,productsBook])assert.ok(book.SheetNames.includes('Merma final'));
   // Explicit source differences, computed with the current Finance classifier, without writing records.
   const additional=await finance.evaluate(()=>calcTableroClasificadoForFilter({...finCachedData,
     receipts:[{id:'income',status:'ISSUED',dateISO:'2026-10-05',total:10,currency:'NIO',operationalClass:'ADDITIONAL_INCOME'}],

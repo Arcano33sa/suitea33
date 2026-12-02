@@ -18,7 +18,7 @@ function recipe(module,mode){
  const html=read(module+'/index.html');const a=html.indexOf('    function guardarRecetas()');const b=html.indexOf('    function cargarRecetas()',a);
  const states=[];
  const storage={sharedSet(){if(mode==='throw')throw Error('quota');if(mode==='reject')return {ok:false};return {ok:true};}};
- const c={window:{A33Storage:storage,A33Notice:{show:(msg,type)=>states.push(type)}},A33Storage:storage,console:{warn(){}},
+ const c={window:{A33Storage:storage,A33Notice:{show:(msg,type)=>states.push(type)},A33CatalogCosts:{readForProducts:()=>new Map(),refreshInputs(){}}},A33Storage:storage,console:{warn(){}},
   PRESENTACIONES:[{id:'test'}],INGREDIENTES:[],getNumberValue:()=>null,a33SerializePresentacionProducto:()=>({}),
   capturarPayloadRecetasDesdeUI:()=>({}),STORAGE_RECETAS_KEY:'test',writeTemporalData(){if(mode!=='success')throw Error('quota');}};
  vm.createContext(c);vm.runInContext(html.slice(a,b),c);c.guardarRecetas();

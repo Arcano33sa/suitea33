@@ -104,7 +104,8 @@ assert.strictEqual(jsonRoundtrip.sales[0].commissionLabelSnapshot, 'Comisión LA
 assert.ok(backup.includes('async function buildFullBackup()'), 'Respaldo JSON completo ausente');
 assert.ok(backup.includes('indexedDB: cleanIndexed.data'), 'JSON no conserva IndexedDB completo');
 assert.ok(!/put\(['\"](?:commissions|comisiones)['\"]|add\(['\"](?:commissions|comisiones)['\"]/.test(app), 'Se creó store/movimiento independiente de comisión');
-assert.ok(app.includes("await del('sales', id)"), 'Reverso/borrado dejó de eliminar el registro completo de venta');
+// El borrado de una venta pasa por el reverso seguro (idbDelete con la venta completa).
+assert.ok(app.includes("await idbDelete('sales', key, sale)"), 'Reverso/borrado dejó de eliminar el registro completo de venta');
 
 
 // 9) Cache POS actualizado porque app.js cambió.

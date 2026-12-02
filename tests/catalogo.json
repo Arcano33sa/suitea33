@@ -182,6 +182,15 @@
       "group": "funcional"
     },
     {
+      "file": "a33-analitica-eventos-cache-etapa1.browser.smoke.cjs",
+      "classification": "historica",
+      "mode": "browser",
+      "versionLiterals": false,
+      "reason": "Refactor SQLite E3C: Service Workers retirados (sin modo sin conexión); verifica la actualización del SW de Analítica (precache del script, aprobación SKIP_WAITING, apertura offline y conservación de cachés a33-*) que ya no existe. El selector de eventos y el modal de exportación siguen cubiertos por las pruebas vigentes de Analítica y Exportaciones.",
+      "lastResult": "APROBADA",
+      "group": "funcional"
+    },
+    {
       "file": "a33-exportaciones-e42-xlsx-local.browser.smoke.cjs",
       "classification": "vigente",
       "mode": "browser",

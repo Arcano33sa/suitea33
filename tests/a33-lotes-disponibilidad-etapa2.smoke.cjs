@@ -72,6 +72,7 @@ async function testActualFifo(){
   vm.createContext(ctx);
   vm.runInContext(extractFunction(pos, 'lotFifoGroupKeyFromInvEntryPOS'), ctx);
   vm.runInContext(extractFunction(pos, 'lotFifoTsPOS'), ctx);
+  vm.runInContext(extractFunction(pos, 'salesWithEditExclusionPOS'), ctx);
   vm.runInContext(extractFunction(pos, 'computeLotFifoForEvent'), ctx);
 
   inventory = [
