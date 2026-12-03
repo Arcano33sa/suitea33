@@ -72,6 +72,7 @@ async function testActualFifo(){
   vm.createContext(ctx);
   vm.runInContext(extractFunction(pos, 'lotFifoGroupKeyFromInvEntryPOS'), ctx);
   vm.runInContext(extractFunction(pos, 'lotFifoTsPOS'), ctx);
+  vm.runInContext(extractFunction(pos, 'salesWithEditExclusionPOS'), ctx);
   vm.runInContext(extractFunction(pos, 'computeLotFifoForEvent'), ctx);
 
   inventory = [
@@ -220,7 +221,7 @@ function testActualParentChildTransfer(){
   assert(pos.includes("source: 'reempaque'"), 'Reempaque no conserva movimientos de inventario');
   assert(pos.includes('buildSobranteTransferItemsPOS'), 'No existe transferencia padre-hijo validada');
   assert(pos.includes('subtractSobranteFromParentSnapshotPOS'), 'No existe descuento del snapshot del padre');
-  assert(pos.includes("parent.status = 'CERRADO'"), 'El padre no se cierra tras transferencia');
+  assert(pos.includes("parent.status = remains ? 'EN_EVENTO' : 'CERRADO'"), 'El padre no conserva el estado según su saldo');
   assert(pos.includes('Math.max(0'), 'No se encontraron clamps antinegativos');
   assert(lotes.includes("if (status === 'CERRADO') available = 0"), 'Cerrado no fuerza disponible cero');
   assert(lotes.includes('eventUsage.availabilityProducts'), 'Lotes no integra destinos de reempaque');

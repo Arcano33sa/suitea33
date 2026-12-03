@@ -30,8 +30,9 @@ const ctx = vm.createContext({ console, setTimeout(){}, clearTimeout(){},
   XLSX:{...XLSX,writeFile(wb,name){captured = XLSX.read(XLSX.write(wb,{type:'buffer',bookType:'xlsx'}),{type:'buffer'});filename=name;}},
   current,archived });
 ctx.window.matchMedia = ctx.matchMedia;
+(async()=>{
 vm.runInContext(source,ctx);
-vm.runInContext('loadLotes = () => current; loadArchivedLotes = () => archived; exportToCSV()',ctx);
+await vm.runInContext('loadLotes = () => current; loadArchivedLotes = () => archived; exportToCSV()',ctx);
 assert.equal(notices.length,0);
 assert.match(filename,/^arcano33_lotes_.*\.xlsx$/);
 const sheet = captured.Sheets.Lotes;
@@ -50,8 +51,10 @@ assert.equal(rows[6][6],'P12'); assert(rows[6][3], 'Recupera creación desde ori
 assert.equal(JSON.stringify({current,archived}),before);
 assert.equal(btn.disabled,false);
 // También permite exportar cuando solo queda histórico y controla lista vacía.
-ctx.current=[]; vm.runInContext('exportToCSV()',ctx);
+ctx.current=[]; await vm.runInContext('exportToCSV()',ctx);
 assert.equal(XLSX.utils.sheet_to_json(captured.Sheets.Lotes).length,3);
-ctx.archived=[]; captured=null; vm.runInContext('exportToCSV()',ctx);
+ctx.archived=[]; captured=null; await vm.runInContext('exportToCSV()',ctx);
 assert.equal(captured,null); assert.equal(notices.pop(),'No hay lotes para exportar.');
 console.log('OK: XLSX real, columnas, orden, estados, letras/cantidades originales, ceros iniciales, duplicados, históricos incompletos y exportación sin activos; datos intactos.');
+
+})().catch(error=>{console.error(error);process.exitCode=1;});

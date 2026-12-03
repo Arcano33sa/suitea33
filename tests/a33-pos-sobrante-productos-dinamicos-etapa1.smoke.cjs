@@ -50,7 +50,7 @@ const ctx = {
   lotesPOSContractRowsPOS:p=>p.productosProducidos || [],
 };
 vm.createContext(ctx);
-for (const name of ['productIdentityNormPOS','productIdentityNameKeyPOS','buildProductIdentityIndexPOS','collectProductIdentityCandidatesPOS','resolveCatalogProductIdentityPOS','sobranteUsageSnapshotPOS','sobranteQtyPOS','sobranteSnapshotQtyPOS','sobranteProductRowsPOS','sobranteRowIdentityPOS','buildSobranteTransferItemsPOS','subtractSobranteFromParentSnapshotPOS','getSobranteInputsPOS','renderSobranteProductsPOS']){
+for (const name of ['normLoteStatusPOS','effectiveLoteStatusPOS','buildMultiOriginSobrantePOS','updateSobranteMetaPOS','productIdentityNormPOS','productIdentityNameKeyPOS','buildProductIdentityIndexPOS','collectProductIdentityCandidatesPOS','resolveCatalogProductIdentityPOS','sobranteUsageSnapshotPOS','sobranteQtyPOS','sobranteSnapshotQtyPOS','sobranteProductRowsPOS','sobranteRowIdentityPOS','buildSobranteTransferItemsPOS','subtractSobranteFromParentSnapshotPOS','getSobranteInputsPOS','renderSobranteProductsPOS']){
   vm.runInContext(extractFunction(pos,name),ctx);
 }
 const products=[{productId:'c',name:'Catrina nueva',Letra:'C',active:false},{productId:'p',name:'Pulso',Letra:'P'},{productId:'other',name:'Otro activo',Letra:'X'}];
@@ -78,29 +78,31 @@ const legacy={pulso:'2',media:'0'};
 assert.strictEqual(ctx.buildSobranteTransferItemsPOS(legacy,10,{},products,{'PID:p':1}).items[0].cantidad,1);
 // Smoke de interfaz con DOM aislado, sin tocar almacenamiento real.
 function element(){return {dataset:{},value:'',children:[],append(...nodes){this.children.push(...nodes)},appendChild(node){this.children.push(node)},replaceChildren(){this.children=[]},querySelectorAll(){return this.children.flatMap(c=>c.children || []).filter(n=>n.dataset.sobranteKey)}};}
-const grid=element(), select={value:'a'}, button={};
-ctx.document={getElementById:id=>({'sobrante-products':grid,'sobrante-lote-select':select,'btn-sobrante-create':button}[id]),createElement:element};
-ctx.syncLotsUsageForEvent=async()=>{};
+const grid=element(), select={value:'10'}, button={};
+ctx.document={getElementById:id=>({'sobrante-products':grid,'inv-event':select,'btn-sobrante-create':button}[id]),createElement:element};
+ctx.queueLotsUsageSyncPOS=async()=>({ok:true});
+ctx.withSobranteEventCostsPOS=async pool=>pool;
 ctx.getAll=async()=>products;
-const lots=[parent,{id:'b',productosProducidos:[{productId:'p',Letra:'P',cantidadDisponible:7}]}];
+parent.status='EN_EVENTO';parent.assignedEventId=10;
+const lots=[parent,{id:'b',status:'EN_EVENTO',assignedEventId:20,eventUsage:{20:{remainingByProductId:{p:7},availabilityProducts:[{productId:'p',Letra:'P',cantidadDisponible:7}]}},productosProducidos:[{productId:'p',Letra:'P',cantidadDisponible:7}]}];
 ctx.readLotesLS_POS=()=>lots;
 vm.runInContext('let sobranteRenderSequencePOS = 0;',ctx);
 (async()=>{
   await ctx.renderSobranteProductsPOS(10);
-  assert.strictEqual(grid.children.length,3);
+  assert.strictEqual(grid.children.length,2);
   assert.strictEqual(grid.children[0].children[0].textContent,'Catrina histórica · C');
   assert.strictEqual(ctx.getSobranteInputsPOS()['PID:c'],1);
-  select.value='b';
+  select.value='20';
   assert.throws(()=>ctx.getSobranteInputsPOS());
-  await ctx.renderSobranteProductsPOS(10);
+  await ctx.renderSobranteProductsPOS(20);
   assert.strictEqual(grid.children.length,1);
-  assert.strictEqual(ctx.getSobranteInputsPOS()['PID:p'],7,'No recalculó al cambiar de lote');
+  assert.strictEqual(ctx.getSobranteInputsPOS()['PID:p'],7,'No recalculó al cambiar de evento');
   grid.children[0].children[1].value='-1';
   assert.throws(()=>ctx.getSobranteInputsPOS());
   const html=fs.readFileSync(path.join(root,'pos/index.html'),'utf8');
   assert(html.includes('id="sobrante-products"'));
   assert(!html.includes('id="sobrante-p"'));
-  assert(pos.includes('await renderSobranteProductsPOS(eventId)'));
-  assert(pos.includes('buildSobranteTransferItemsPOS(parent, evId, qty, products, manualByKey)'));
-  console.log('OK: sobrantes dinámicos E1, identidad histórica, límites, transferencia y cambio de lote');
+  assert(pos.includes('await renderSobranteProductsPOS(evId)'));
+  assert(pos.includes('buildMultiOriginSobrantePOS(costLotes, ev, products, manualByKey'));
+  console.log('OK: sobrantes dinámicos E1, identidad histórica, límites, transferencia y cambio de evento');
 })().catch(error=>{console.error(error);process.exitCode=1});
