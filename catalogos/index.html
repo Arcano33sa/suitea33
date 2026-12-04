@@ -227,12 +227,12 @@ html[data-theme="light"] body .cat-e71 .cat-item-summary:focus-visible{outline-c
     <div class="a33-version" data-a33-version="1" data-a33-fallback="v4.20.98">v...</div>
   </header>
 
-  <section class="cat-main" aria-label="Acceso a Catálogos">
+  <div id="catalogos-contenido" hidden inert>
+  <section class="cat-main" aria-label="Controles de Catálogos">
     <p>Catálogos y ambas calculadoras usan el mismo PIN de 6 dígitos.</p>
-    <button type="button" id="catalogos-toggle" class="cat-btn" aria-expanded="false" aria-controls="catalogos-contenido">Ingresar a Catálogos · PIN</button>
+    <button type="button" id="catalogos-toggle" class="cat-btn" aria-expanded="false" aria-controls="catalogos-contenido">Cerrar Catálogos</button>
     <button type="button" id="catalogos-cambiar-pin" class="cat-btn cat-btn-secondary">Cambiar PIN compartido</button>
   </section>
-  <div id="catalogos-contenido" hidden inert>
   <main class="cat-main" role="main">
     <section class="cat-card cat-shell" aria-label="Apartados de Catálogos">
       <div class="cat-tabs" aria-label="Tarjetas de Catálogos">
@@ -1193,7 +1193,7 @@ html[data-theme="light"] body .cat-e71 .cat-item-summary:focus-visible{outline-c
       <h2 id="receta-pin-titulo">PIN compartido</h2>
       <p id="receta-pin-ayuda"></p>
       <label id="receta-pin-label" for="receta-pin">PIN de 6 dígitos</label>
-      <input id="receta-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" required>
+      <input id="receta-pin" autofocus type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" required>
       <div id="receta-pin-nuevo-grupo" hidden>
         <label for="receta-pin-nuevo">Nuevo PIN de 6 dígitos</label>
         <input id="receta-pin-nuevo" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off">
@@ -1228,16 +1228,16 @@ html[data-theme="light"] body .cat-e71 .cat-item-summary:focus-visible{outline-c
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + value));
       return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
     };
-    const lock = () => {
+    const lock = (showPrompt = true) => {
       generation++;
       panel.hidden = true;
       panel.inert = true;
       toggle.setAttribute('aria-expanded', 'false');
-      toggle.textContent = 'Ingresar a Catálogos · PIN';
-      if (dialog.open) dialog.close();
+
       form.reset();
       error.textContent = '';
       accept.disabled = false;
+      if (showPrompt && !document.hidden) prompt(false);
     };
     const prompt = change => {
       generation++;
@@ -1260,12 +1260,17 @@ html[data-theme="light"] body .cat-e71 .cat-item-summary:focus-visible{outline-c
         error.textContent = 'No se puede leer el PIN guardado. Catálogos permanece bloqueado.';
         accept.disabled = true;
       }
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
       pin.focus();
     };
-    toggle.addEventListener('click', () => panel.hidden ? prompt(false) : lock());
+    toggle.addEventListener('click', () => lock());
     el('catalogos-cambiar-pin').addEventListener('click', () => prompt(true));
-    el('receta-pin-cancelar').addEventListener('click', () => dialog.close());
+    const cancel = () => {
+      if (panel.hidden) window.location.href = '../index.html';
+      else dialog.close();
+    };
+    el('receta-pin-cancelar').addEventListener('click', cancel);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); cancel(); });
     dialog.addEventListener('close', () => { generation++; form.reset(); error.textContent = ''; });
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -1295,7 +1300,7 @@ html[data-theme="light"] body .cat-e71 .cat-item-summary:focus-visible{outline-c
         panel.hidden = false;
         panel.inert = false;
         toggle.setAttribute('aria-expanded', 'true');
-        toggle.textContent = 'Cerrar y bloquear Catálogos';
+        toggle.textContent = 'Cerrar Catálogos';
         dialog.close();
         toggle.focus();
       } catch (_) {
@@ -1304,9 +1309,12 @@ html[data-theme="light"] body .cat-e71 .cat-item-summary:focus-visible{outline-c
         if (attempt === generation) accept.disabled = false;
       }
     });
-    window.addEventListener('pagehide', lock);
-    window.addEventListener('pageshow', lock);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) lock(); });
+    window.addEventListener('pagehide', () => lock(false));
+    window.addEventListener('pageshow', () => lock());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) lock(false);
+      else if (panel.hidden) prompt(false);
+    });
     window.addEventListener('storage', event => { if (event.key === KEY || event.key === null) lock(); });
     lock();
   })();
