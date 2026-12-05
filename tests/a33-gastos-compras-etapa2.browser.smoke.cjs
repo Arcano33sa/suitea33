@@ -138,7 +138,7 @@ let browser;
   assert.equal(await page.evaluate(()=>localStorage.getItem('a33_test_existing_finance')),'sin cambios');
   await page.goto(origin+'/');
   const links=await page.locator('[aria-labelledby="menu-group-2"] article').evaluateAll(nodes=>nodes.map(node=>node.dataset.link));
-  assert.deepEqual(links,['finanzas/index.html#tab=tablero','gastos/index.html','analitica/index.html','finanzas/index.html#tab=cajachica','exportaciones/index.html','catalogos/index.html']);
+  assert.deepEqual(links,['finanzas/index.html#tab=tablero','gastos/index.html','analitica/index.html','agenda/index.html','exportaciones/index.html','catalogos/index.html']);
   await page.locator('a[aria-label="Abrir Gastos"]').click();
   await page.waitForURL('**/gastos/index.html');
   assert.deepEqual(errors,[]);
