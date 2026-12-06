@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/**/*.js": {
+      "includeFiles": "api/_seed/**"
+    }
+  },
   "headers": [
     {
       "source": "/api/(.*)",

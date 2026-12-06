@@ -12,6 +12,8 @@
   de Playwright y agrega a cada contexto/página nueva un script de inicio que responde
   /api/auth/me (y /api/auth/logout) del mismo origen con un usuario de prueba, y /api/kv y
   /api/records como un servidor vacío (Etapas 6 y 7), por fetch y por XMLHttpRequest síncrono.
+  También marca el navegador como ya limpio (a33_dispositivo_limpieza_v1), así la limpieza
+  única de datos de la versión anterior no borra los datos que prepara cada prueba.
 
   - No modifica código de la aplicación ni el comportamiento en producción: la protección
     real es el servidor (api/_lib/gate.js), que estas pruebas no usan.
@@ -26,6 +28,9 @@ function initScript(user){
   const json = JSON.stringify({ user });
   return `(() => {
     const body = ${JSON.stringify(json)};
+    // Seed inicial: las pruebas preparan sus datos en el navegador; se marca como ya limpio
+    // para que la limpieza única de la versión anterior (a33-sync.js) no los borre.
+    try{ if (localStorage.getItem('a33_dispositivo_limpieza_v1') == null) localStorage.setItem('a33_dispositivo_limpieza_v1', '{"prueba":true,"idb":[]}'); }catch(_){ }
     // Etapa 6: /api/kv simula un servidor vacío; las claves quedan solo en el navegador.
     let kvRev = 0;
     function fake(pathname){

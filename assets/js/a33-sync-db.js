@@ -5,9 +5,12 @@
   Los módulos siguen usando IndexedDB igual que siempre; IndexedDB queda como copia local:
 
   1. Al abrir la base (antes de que el módulo lea): se crea una transacción de escritura que
-     reenvía lo pendiente, siembra (primera vez en el dispositivo) y aplica lo que cambió en
-     el servidor. IndexedDB ejecuta las transacciones en orden de creación, así que las
-     lecturas del módulo ven los datos del servidor.
+     reenvía lo pendiente y aplica lo que cambió en el servidor (todo, la primera vez). Los
+     registros locales nunca se suben como siembra. IndexedDB ejecuta las transacciones en
+     orden de creación, así que las lecturas del módulo ven los datos del servidor.
+     Primera vez que el navegador abre esta versión (limpieza de a33-sync.js): en esa misma
+     transacción se vacían todos los almacenes de la base, también los locales (meta,
+     posRemindersIndex), porque los datos de la versión anterior ya no son válidos.
   2. put/add/delete/clear (y cursor.update/delete) en los almacenes compartidos se envían al
      servidor cuando la transacción del módulo termina bien (si aborta, no se envía nada).
      Por registro, gana el último en escribir; la bitácora del servidor guarda antes/después.
@@ -52,6 +55,7 @@
   var LEASE_SIZE = 20;
   var CHUNK_BYTES = 2.5 * 1024 * 1024; // por petición (tope de Vercel: 4,5 MB)
   var CHUNK_OPS = 1500;
+  var K_CLEAN = 'a33_dispositivo_limpieza_v1'; // la escribe a33-sync.js: { idb: [bases por vaciar] }
 
   var F = g.IDBFactory.prototype;
   var OS = g.IDBObjectStore.prototype;
@@ -113,7 +117,7 @@
   }
   function serverStores(dbName){ return SHARED[dbName].stores.map(function(s){ return SHARED[dbName].prefix + '.' + s; }); }
   // La posición de sincronización depende de la lista de almacenes: si una etapa agrega
-  // almacenes, el dispositivo repite la primera sincronización (siembra lo suyo y recibe todo).
+  // almacenes, el dispositivo repite la primera sincronización (recibe todo).
   function seqKey(base){ return base + '|' + serverStores(base).join(','); }
   function localStoreName(serverStore){ return serverStore.slice(serverStore.indexOf('.') + 1); }
 
@@ -385,45 +389,45 @@
     try{ g.dispatchEvent(new CustomEvent('a33:sync-conflicto', { detail: item })); }catch(_){ }
   }
 
+  function cleanupPending(base){
+    var m = readJson(K_CLEAN, null);
+    return !!(m && Array.isArray(m.idb) && m.idb.indexOf(base) >= 0);
+  }
+  function cleanupDone(base){
+    var m = readJson(K_CLEAN, null);
+    if (!m || !Array.isArray(m.idb)) return;
+    m.idb = m.idb.filter(function(b){ return b !== base; });
+    writeJson(K_CLEAN, m);
+  }
+
   function hydrate(db){
     var base = db.name;
     if (state.hydrated[base]) return;
     state.hydrated[base] = true;
     var cfg = SHARED[base];
     var names = cfg.stores.filter(function(s){ return db.objectStoreNames.contains(s); });
-    if (!names.length) return;
+    var clean = cleanupPending(base);
+    var scope = clean ? Array.prototype.slice.call(db.objectStoreNames) : names;
+    if (!scope.length){ if (clean) cleanupDone(base); return; }
     var stores = names.map(function(s){ return cfg.prefix + '.' + s; });
-    var first = !Object.prototype.hasOwnProperty.call(state.seq, seqKey(base));
+    var first = clean || !Object.prototype.hasOwnProperty.call(state.seq, seqKey(base));
     var tx;
-    try{ tx = db.transaction(names, 'readwrite'); }catch(error){ fail(0); return; }
+    try{ tx = db.transaction(scope, 'readwrite'); }catch(error){ fail(0); return; }
 
-    var local = {};
+    if (clean){
+      // Datos de la versión anterior: se vacía todo antes de cargar lo del servidor.
+      scope.forEach(function(name){ orig.clear.call(tx.objectStore(name)); });
+      tx.addEventListener('complete', function(){ cleanupDone(base); });
+    }
+    if (!names.length) return; // solo almacenes locales: no hay nada que traer
+
+    if (clean){ syncNow(); return; } // recién vaciada: no hay ids locales que considerar
     var remaining = names.length;
     names.forEach(function(name){
-      var os = tx.objectStore(name);
-      if (!first){
-        // Solo el id numérico más alto (para reservar ids sin chocar con lo local).
-        var cur = os.openCursor(g.IDBKeyRange.upperBound(Infinity), 'prev');
-        cur.onsuccess = function(){
-          if (cur.result) noteId(cfg.prefix + '.' + name, cur.result.primaryKey);
-          if (--remaining === 0) syncNow();
-        };
-        return;
-      }
-      var req = os.getAll();
-      req.onsuccess = function(){
-        var serverStore = cfg.prefix + '.' + name;
-        var rows = req.result || [];
-        var kp = typeof os.keyPath === 'string' ? os.keyPath : null;
-        local[serverStore] = [];
-        rows.forEach(function(row){
-          var id = kp ? row[kp] : undefined;
-          noteId(serverStore, id);
-          if (kp && (typeof id === 'number' || typeof id === 'string')){
-            var data = snapshot(row);
-            if (data) local[serverStore].push({ id: id, data: data });
-          }
-        });
+      // Solo el id numérico más alto (para reservar ids sin chocar con lo local).
+      var cur = tx.objectStore(name).openCursor(g.IDBKeyRange.upperBound(Infinity), 'prev');
+      cur.onsuccess = function(){
+        if (cur.result) noteId(cfg.prefix + '.' + name, cur.result.primaryKey);
         if (--remaining === 0) syncNow();
       };
     });
@@ -431,13 +435,6 @@
     function syncNow(){
       var r = flushPendingSync();
       var dev = sync.deviceId();
-      // Primera vez: se siembra por tandas (cada petición cabe en el tope de Vercel).
-      if (r.status === 200 && first){
-        var chunks = chunkLocal(local);
-        for (var i = 0; i < chunks.length && r.status === 200; i++){
-          r = xhrSync('/api/records/sync', { since: 0, deviceId: dev, stores: stores, local: chunks[i] });
-        }
-      }
       // Cambios del servidor, por páginas.
       var seq = first ? 0 : (Number(state.seq[seqKey(base)]) || 0);
       while (r.status === 200){
@@ -455,23 +452,6 @@
         if (state.pending.length) scheduleFlush(0);
       });
     }
-  }
-
-  function chunkLocal(local){
-    var out = [];
-    var cur = {};
-    var bytes = 0;
-    var count = 0;
-    Object.keys(local).forEach(function(store){
-      (local[store] || []).forEach(function(item){
-        var size = JSON.stringify(item).length * 2;
-        if (count && (bytes + size > CHUNK_BYTES || count >= CHUNK_OPS)){ out.push(cur); cur = {}; bytes = 0; count = 0; }
-        (cur[store] = cur[store] || []).push(item);
-        bytes += size; count++;
-      });
-    });
-    if (count) out.push(cur);
-    return out;
   }
 
   // Trae todas las páginas de cambios desde "since" (asíncrono).

@@ -181,15 +181,15 @@ test('API kv: sesión, validación, versiones, conflictos y borrado', async () =
   assert.deepEqual(sync2.json.changes, [{ key: 'arcano33_api', value: null, rev: 3, deleted: true }]);
   assert.equal(await serverValue('arcano33_api'), null);
 
-  // Primera sincronización: siembra lo que falta y guarda copia de lo que difiere
+  // Seed inicial: los dispositivos ya no siembran el servidor con sus datos locales
   const first = await request('POST', '/api/kv/sync', { since: 0, deviceId: 'disp-api', local: { arcano33_api: 'local-viejo', arcano33_nueva_api: '"n"' } });
-  assert.deepEqual(first.json.seeded, ['arcano33_nueva_api']);
-  assert.deepEqual(first.json.copied, ['arcano33_api']);
+  assert.equal(first.status, 400);
+  assert.equal(first.json.error, 'DEVICE_SEED_DISABLED');
+  assert.equal(await serverValue('arcano33_nueva_api'), undefined);
   const db = await getDb();
-  const copy = (await db.execute("SELECT device_id, value, server_rev FROM kv_device_copies WHERE key = 'arcano33_api'")).rows[0];
-  assert.deepEqual([copy.device_id, copy.value, Number(copy.server_rev)], ['disp-api', 'local-viejo', 3]);
+  assert.equal(Number((await db.execute('SELECT COUNT(*) AS n FROM kv_device_copies')).rows[0].n), 0);
   const actions = (await db.execute("SELECT action FROM audit_log WHERE entity = 'kv' ORDER BY id")).rows.map(r => r.action);
-  assert.deepEqual(actions, ['kv.set', 'kv.set', 'kv.delete', 'kv.first_sync']);
+  assert.deepEqual(actions, ['kv.set', 'kv.set', 'kv.delete']);
 });
 
 // ---------- navegador: dos dispositivos ----------
@@ -216,30 +216,40 @@ async function open(page, url){
 const get = (page, key) => page.evaluate(k => localStorage.getItem(k), key);
 const settle = page => page.waitForFunction(() => window.A33Sync && A33Sync.status().pending.length === 0);
 
-test('dos dispositivos: siembra, copia, escrituras simultáneas combinadas, borrados y reinicio local', async () => {
+test('dos dispositivos: limpieza de la versión anterior, datos del servidor, escrituras simultáneas combinadas, borrados y reinicio local', async () => {
+  // Datos del servidor (en producción: el seed inicial).
   const lotesA = JSON.stringify([{ id: 1, codigo: 'L-1' }]);
+  for (const [key, value] of [['arcano33_lotes', lotesA], ['suite_a33_identity_v1', JSON.stringify({ nombre: 'Arcano 33' })], ['a33_catalog_tapas_v1', JSON.stringify([{ id: 't1' }])]]){
+    assert.equal((await request('PUT', '/api/kv/' + key, { value, baseRev: 0 })).status, 200);
+  }
+  // A tenía datos de la versión anterior: se borran (salvo la apariencia) y no se suben.
   const A = await device(ANA, {
-    arcano33_lotes: lotesA,
-    suite_a33_identity_v1: JSON.stringify({ nombre: 'Arcano 33' }),
-    a33_catalog_tapas_v1: JSON.stringify([{ id: 't1' }]),
+    arcano33_lotes: JSON.stringify([{ id: 7, codigo: 'L-viejo' }]),
+    arcano33_solo_local_viejo: '"viejo"',
     a33_pedidos_draft_v1: 'borrador-local',
     suite_a33_appearance_preference: 'dark'
   });
   await open(A.page, '/configuracion/');
-  assert.equal(await serverValue('arcano33_lotes'), lotesA, 'A siembra el servidor');
-  assert.equal(await serverValue('suite_a33_identity_v1'), JSON.stringify({ nombre: 'Arcano 33' }));
-  assert.equal(await serverValue('a33_pedidos_draft_v1'), undefined, 'borradores no se suben');
+  assert.equal(await get(A.page, 'arcano33_lotes'), lotesA, 'gana el servidor');
+  assert.equal(await get(A.page, 'arcano33_solo_local_viejo'), null, 'datos viejos borrados');
+  assert.equal(await get(A.page, 'a33_pedidos_draft_v1'), null, 'borradores viejos borrados');
+  assert.equal(await get(A.page, 'suite_a33_appearance_preference'), 'dark', 'la apariencia se conserva');
+  assert.equal(await serverValue('arcano33_solo_local_viejo'), undefined, 'nada local se sube');
+  assert.equal(await serverValue('arcano33_lotes'), lotesA);
   assert.equal(await serverValue('suite_a33_appearance_preference'), undefined, 'apariencia es del dispositivo');
+  // La limpieza ocurre una sola vez: lo que se guarda después en este navegador se conserva.
+  await A.page.evaluate(() => localStorage.setItem('suite_a33_appearance_preference', 'light'));
+  await open(A.page, '/pos/');
+  assert.equal(await get(A.page, 'suite_a33_appearance_preference'), 'light');
+  assert.equal(await get(A.page, 'arcano33_lotes'), lotesA);
 
-  // B ya tenía otros lotes: gana el servidor y los de B quedan guardados en el servidor
   const B = await device(LUIS, { arcano33_lotes: JSON.stringify([{ id: 9, codigo: 'L-9' }]), suite_a33_appearance_preference: 'light' });
   await open(B.page, '/pos/');
   assert.equal(await get(B.page, 'arcano33_lotes'), lotesA);
   assert.equal(await get(B.page, 'suite_a33_appearance_preference'), 'light');
   assert.equal(await get(B.page, 'suite_a33_identity_v1'), JSON.stringify({ nombre: 'Arcano 33' }));
   const db = await getDb();
-  const saved = (await db.execute("SELECT value FROM kv_device_copies WHERE key = 'arcano33_lotes'")).rows.map(r => r.value);
-  assert.ok(saved.includes(JSON.stringify([{ id: 9, codigo: 'L-9' }])), 'los lotes locales de B no se pierden');
+  assert.equal(Number((await db.execute('SELECT COUNT(*) AS n FROM kv_device_copies')).rows[0].n), 0, 'ya no se guardan copias de dispositivos');
 
   // B agrega el lote 2; A (pantalla abierta, sin recargar) agrega el lote 3 → se combinan
   await B.page.evaluate(() => { const l = JSON.parse(localStorage.getItem('arcano33_lotes')); l.push({ id: 2, codigo: 'L-2' }); localStorage.setItem('arcano33_lotes', JSON.stringify(l)); });

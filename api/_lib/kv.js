@@ -7,9 +7,9 @@
   - rev: versión por clave para detectar escrituras simultáneas (409 si baseRev no coincide).
   - seq: número global creciente; /api/kv/sync devuelve "lo que cambió desde seq N".
   - deleted: borrado lógico para que los demás dispositivos también borren la clave.
-  - Primera sincronización de un dispositivo: las claves que el servidor no tiene se siembran
-    con el valor del dispositivo; si el servidor ya tenía otro valor, el local se guarda en
-    kv_device_copies (no se pierde) y gana el servidor.
+  - Los dispositivos no siembran el servidor: los datos iniciales salen del seed (seed.js) y
+    la primera sincronización de un dispositivo solo descarga. kv_device_copies queda como
+    histórico de versiones anteriores.
 */
 const { HttpError } = require('./http');
 const { auditStatement } = require('./audit');
@@ -111,59 +111,22 @@ async function putKey(db, key, body, { actorId, req }){
 }
 
 /*
-  POST /api/kv/sync { since, deviceId, local? }
-  - local (solo en la primera sincronización del dispositivo): { clave: valor } del dispositivo.
+  POST /api/kv/sync { since, deviceId }
   - Devuelve { seq, changes: [{ key, value, rev, deleted }] } con lo cambiado desde since.
+  - "local" (siembra desde el dispositivo) ya no se acepta: 400 DEVICE_SEED_DISABLED.
 */
 async function syncKv(db, body, { actorId, req }){
   const since = Number(body && body.since);
   if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'INVALID_SINCE', 'since inválido.');
-  const deviceId = String((body && body.deviceId) || '').slice(0, 80);
   const local = body && body.local;
-  let seeded = [];
-  let copied = [];
 
-  if (local != null){
-    if (typeof local !== 'object' || Array.isArray(local)) throw new HttpError(400, 'INVALID_LOCAL', 'local inválido.');
-    if (!deviceId) throw new HttpError(400, 'DEVICE_REQUIRED', 'Falta el identificador del dispositivo.');
-    const entries = Object.entries(local);
-    if (entries.length > MAX_SYNC_LOCAL_KEYS) throw new HttpError(413, 'TOO_MANY_KEYS', 'Demasiadas claves en una sola sincronización.');
-    for (const [k, v] of entries){ checkKey(k); checkValue(v); }
-
-    await withTx(db, async (tx) => {
-      const at = nowIso();
-      for (const [k, v] of entries){
-        const rs = await tx.execute({ sql: 'SELECT * FROM kv WHERE key = ?', args: [k] });
-        const row = rs.rows[0] || null;
-        if (!row){
-          const seq = await nextSeq(tx);
-          await tx.execute({
-            sql: 'INSERT INTO kv (key, value, rev, deleted, seq, created_at, created_by, updated_at, updated_by) VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?)',
-            args: [k, JSON.stringify(v), seq, at, actorId, at, actorId]
-          });
-          seeded.push(k);
-          continue;
-        }
-        const current = decode(row);
-        if (current.deleted || current.value !== v){
-          await tx.execute({
-            sql: 'INSERT INTO kv_device_copies (at, user_id, device_id, key, value, server_rev) VALUES (?, ?, ?, ?, ?, ?)',
-            args: [at, actorId, deviceId, k, v, current.rev]
-          });
-          copied.push(k);
-        }
-      }
-      if (seeded.length || copied.length){
-        await tx.execute(auditStatement({ req, userId: actorId, action: 'kv.first_sync', entity: 'kv', at,
-          after: { deviceId, seeded, copiedBecauseServerHadOtherValue: copied } }));
-      }
-    });
-  }
+  // Los dispositivos ya no siembran el servidor: los datos iniciales salen del seed (seed.js).
+  if (local != null) throw new HttpError(400, 'DEVICE_SEED_DISABLED', 'El servidor no acepta datos locales de los dispositivos.');
 
   const rs = await db.execute({ sql: 'SELECT * FROM kv WHERE seq > ? ORDER BY seq', args: [since] });
   const seq = await currentSeq(db);
   const changes = rs.rows.map(decode).map(({ key, value, rev, deleted }) => ({ key, value, rev, deleted }));
-  return { seq, changes, seeded, copied };
+  return { seq, changes };
 }
 
 module.exports = { KEY_RX, MAX_VALUE_BYTES, checkKey, putKey, syncKv, currentSeq };

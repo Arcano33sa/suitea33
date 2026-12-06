@@ -9,9 +9,8 @@
     mientras tanto, se combinan los cambios (merge.js); sin base, gana el último en escribir.
     La bitácora guarda el antes y el después de cada registro.
   - seq global: /api/records/sync devuelve lo cambiado desde seq N para los almacenes pedidos.
-  - Primera sincronización de un dispositivo: siembra los registros que el servidor no tiene;
-    si ya tenía otra versión del mismo id, gana el servidor y la local se guarda en
-    records_device_copies.
+  - Los dispositivos no siembran el servidor: los datos iniciales salen del seed (seed.js) y
+    la primera sincronización solo descarga. records_device_copies queda como histórico.
   - Bloques de ids: cada dispositivo pide al servidor un rango propio para los registros nuevos
     de almacenes autoincrementales, así dos dispositivos nunca usan el mismo id.
 */
@@ -176,61 +175,17 @@ async function writeOps(db, ops, { actorId, req }){
 }
 
 /*
-  { since, deviceId, stores: [...], local?: { store: [{ id, data }] } }
+  { since, deviceId, stores: [...] }   ("local" ya no se acepta: 400 DEVICE_SEED_DISABLED)
 */
 async function syncRecords(db, body, { actorId, req }){
   const since = Number(body && body.since);
   if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'INVALID_SINCE', 'since inválido.');
   const stores = Array.isArray(body && body.stores) ? body.stores.map(checkStore) : [];
   if (!stores.length) throw new HttpError(400, 'INVALID_STORES', 'Indica los almacenes a sincronizar.');
-  const deviceId = String((body && body.deviceId) || '').slice(0, 80);
   const local = body && body.local;
-  const seeded = [];
-  const copied = [];
 
-  if (local != null){
-    if (typeof local !== 'object' || Array.isArray(local)) throw new HttpError(400, 'INVALID_LOCAL', 'local inválido.');
-    if (!deviceId) throw new HttpError(400, 'DEVICE_REQUIRED', 'Falta el identificador del dispositivo.');
-    const items = [];
-    for (const [store, rows] of Object.entries(local)){
-      checkStore(store);
-      if (!stores.includes(store)) throw new HttpError(400, 'INVALID_LOCAL', 'Almacén no solicitado: ' + store);
-      if (!Array.isArray(rows)) throw new HttpError(400, 'INVALID_LOCAL', 'local inválido.');
-      for (const r of rows){
-        const enc = encodeId(r && r.id);
-        items.push({ store, id: enc.id, idType: enc.idType, text: encodeData(r.data) });
-      }
-    }
-    if (items.length > 20000) throw new HttpError(413, 'TOO_MANY_RECORDS', 'Demasiados registros en una sola sincronización.');
-
-    await withTx(db, async (tx) => {
-      const at = nowIso();
-      for (const it of items){
-        const rs = await tx.execute({ sql: 'SELECT data, rev, deleted FROM records WHERE store = ? AND id = ?', args: [it.store, it.id] });
-        const row = rs.rows[0] || null;
-        if (!row){
-          const seq = await nextSeq(tx);
-          await tx.execute({
-            sql: 'INSERT INTO records (store, id, id_type, data, rev, deleted, seq, created_at, created_by, updated_at, updated_by) VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?)',
-            args: [it.store, it.id, it.idType, it.text, seq, at, actorId, at, actorId]
-          });
-          seeded.push(it.store + '/' + it.id);
-          continue;
-        }
-        if (Number(row.deleted) || String(row.data) !== it.text){
-          await tx.execute({
-            sql: 'INSERT INTO records_device_copies (at, user_id, device_id, store, record_id, data, server_rev) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            args: [at, actorId, deviceId, it.store, it.id, it.text, Number(row.rev)]
-          });
-          copied.push(it.store + '/' + it.id);
-        }
-      }
-      if (seeded.length || copied.length){
-        await tx.execute(auditStatement({ req, userId: actorId, action: 'record.first_sync', entity: 'record', at,
-          after: { deviceId, stores, seeded: seeded.length, copiedBecauseServerHadOtherValue: copied } }));
-      }
-    });
-  }
+  // Los dispositivos ya no siembran el servidor: los datos iniciales salen del seed (seed.js).
+  if (local != null) throw new HttpError(400, 'DEVICE_SEED_DISABLED', 'El servidor no acepta datos locales de los dispositivos.');
 
   const placeholders = stores.map(() => '?').join(', ');
   const seqNow = await currentSeq(db);
@@ -241,7 +196,7 @@ async function syncRecords(db, body, { actorId, req }){
   // Por tandas: si hay más, seq es el del último cambio entregado y more = true.
   const more = rs.rows.length === SYNC_PAGE;
   const seq = more ? Number(rs.rows[rs.rows.length - 1].seq) : seqNow;
-  return { seq, more, changes: rs.rows.map(decodeRow), seeded: seeded.length, copied };
+  return { seq, more, changes: rs.rows.map(decodeRow) };
 }
 
 /*

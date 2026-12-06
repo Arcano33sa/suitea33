@@ -4,12 +4,13 @@
   Los módulos siguen leyendo y escribiendo localStorage como siempre (de forma síncrona);
   este script hace que las claves COMPARTIDAS vivan en el servidor (/api/kv):
 
+  0. Primera vez que este navegador abre esta versión: borra los datos de la versión anterior
+     (claves de la Suite en localStorage, salvo la apariencia; las bases de IndexedDB las vacía
+     a33-sync-db.js). Los datos válidos son los del servidor (seed inicial). Una sola vez.
   1. Al cargar la página (antes que los módulos, con una petición síncrona):
      - reenvía escrituras que quedaron pendientes de una visita anterior;
-     - primera vez en este dispositivo: sube las claves locales que el servidor no tiene
-       (si el servidor ya tenía otro valor, gana el servidor y el local se guarda allá en
-       kv_device_copies);
-     - aplica en localStorage lo que cambió en el servidor desde la última sincronización.
+     - aplica en localStorage lo que cambió en el servidor desde la última sincronización
+       (todo, la primera vez). Los datos locales nunca se suben como siembra.
   2. Cada setItem/removeItem de una clave compartida se guarda local al instante y se envía
      al servidor. Si otro dispositivo la cambió antes (409), se combinan los cambios
      (merge3: por id en listas, por propiedad en objetos) y se reintenta.
@@ -43,14 +44,13 @@
     /^a33_catalogos_active_tab/, /^a33_cmd_focus/, /^a33_pos_lastGroupName$/,
     /^a33_pos_consol_/, /^a33_pos_summary_archives_index/, /^a33_pos_remindersIndex/,
     /^a33_production_transactions/, /^a33_product_integrity_log/, /^a33_pos_purchase_edit/,
-    /^a33_(dispositivo_id|kv_|db_|ids_)/
+    /^a33_(dispositivo_|kv_|db_|ids_)/
   ];
 
   var K_DEVICE = 'a33_dispositivo_id_v1';
   var K_SEQ = 'a33_kv_seq_v1';
   var K_REVS = 'a33_kv_revs_v1';
   var K_PENDING = 'a33_kv_pendientes_v1';
-  var SEED_BATCH_BYTES = 2.5 * 1024 * 1024;
   var POLL_MS = 30000;
 
   function isShared(key){
@@ -178,6 +178,27 @@
     return id;
   }
 
+  // ---------- limpieza única del dispositivo ----------
+  // Se usan los métodos originales: nada de esto se envía al servidor.
+  var K_CLEAN = 'a33_dispositivo_limpieza_v1';
+  var CLEAN_PREFIX_RX = /^(arcano33_|a33_|suite_a33_)/;
+  var KEEP_KEYS = { suite_a33_appearance_preference: true };
+  var CLEAN_DBS = ['a33-pos', 'finanzasDB'];   // las vacía a33-sync-db.js al abrirlas
+  var DROP_DBS = ['a33_venta_temporal'];        // solo local: se elimina
+  function cleanDeviceOnce(){
+    if (origGet.call(ls, K_CLEAN) != null) return;
+    var keys = [];
+    for (var i = 0; i < ls.length; i++){
+      var k = origKey.call(ls, i);
+      if (k && CLEAN_PREFIX_RX.test(k) && !KEEP_KEYS[k]) keys.push(k);
+    }
+    keys.forEach(function(k){ try{ origRemove.call(ls, k); }catch(_){ } });
+    // IndexedDB atiende las peticiones en orden: el borrado ocurre antes de cualquier apertura.
+    DROP_DBS.forEach(function(name){ try{ g.indexedDB && g.indexedDB.deleteDatabase(name); }catch(_){ } });
+    try{ origSet.call(ls, K_CLEAN, JSON.stringify({ at: new Date().toISOString(), removedKeys: keys.length, idb: CLEAN_DBS.slice() })); }catch(_){ }
+  }
+  cleanDeviceOnce();
+
   var state = {
     active: false,        // solo se envían escrituras si la sincronización inicial funcionó
     localOnly: 0,
@@ -277,40 +298,10 @@
     return { status: 200 };
   }
 
-  function localSharedEntries(){
-    var out = [];
-    for (var i = 0; i < ls.length; i++){
-      var k = origKey.call(ls, i);
-      if (isShared(k)) out.push([k, origGet.call(ls, k)]);
-    }
-    return out;
-  }
-
   function startupSync(){
     var r = flushPendingSync();
     if (r.status !== 200) return r;
     var dev = deviceId();
-    if (state.firstSync){
-      var entries = localSharedEntries();
-      var batch = {};
-      var bytes = 0;
-      var count = 0;
-      for (var i = 0; i <= entries.length; i++){
-        var entry = entries[i];
-        var size = entry ? (entry[0].length + entry[1].length) * 2 : 0;
-        if (count && (!entry || bytes + size > SEED_BATCH_BYTES || count >= 400)){
-          r = xhrSync('POST', '/api/kv/sync', { since: 0, deviceId: dev, local: batch });
-          if (r.status !== 200) return r;
-          batch = {}; bytes = 0; count = 0;
-        }
-        if (!entry) break;
-        if (size > 2 * 1024 * 1024 * 2){ // > 2 MB (tope del servidor por clave)
-          if (g.console) g.console.warn('[A33Sync] Clave demasiado grande para sincronizar, queda solo local:', entry[0]);
-          continue;
-        }
-        batch[entry[0]] = entry[1]; bytes += size; count++;
-      }
-    }
     r = xhrSync('POST', '/api/kv/sync', { since: state.firstSync ? 0 : state.seq, deviceId: dev });
     if (r.status !== 200) return r;
     applyRemote(r.data.changes);

@@ -272,17 +272,25 @@ test('dos cajas en el mismo evento: consecutivos únicos, ventas sin choques y e
   for (const d of [A, B]){ assert.deepEqual(d.errors, []); await d.context.close(); }
 });
 
-test('dispositivo que ya sincronizó catálogos (Etapa 7) sube sus ventas al llegar esta etapa; muchas ventas viajan por tandas', async () => {
+test('muchas ventas del servidor llegan por tandas; un dispositivo con ventas de la versión anterior las descarta', async () => {
   const many = [];
   for (let i = 1; i <= SYNC_PAGE + 250; i++) many.push({ id: 90000 + i, eventId: 7, total: i, seqId: i });
-  // Estado de la Etapa 7: posición guardada solo para los catálogos
+  // Datos del servidor (en producción: el seed inicial).
+  await write([{ op: 'put', store: 'pos.events', id: 7, data: { id: 7, name: 'Evento del servidor' } },
+    ...many.map(s => ({ op: 'put', store: 'pos.sales', id: s.id, data: s }))]);
+  // C tenía ventas y un evento de la versión anterior: se borran y no se suben.
   const C = await device(ANA, {
-    seed: { sales: many, events: [{ id: 7, name: 'Evento viejo C' }] },
+    seed: { sales: [{ id: 3333, eventId: 3333, total: 999 }], events: [{ id: 3333, name: 'Evento viejo C' }] },
     localStorageData: { a33_db_seq_v1: JSON.stringify({ 'a33-pos|pos.products,pos.extras,pos.banks,pos.rawMaterials': 3 }) }
   });
   await openPos(C.page);
-  assert.equal(await serverCount('pos.sales'), SYNC_PAGE + 250, 'las ventas locales se sembraron por tandas');
-  assert.ok((await serverRecord('pos.events', 7)).name === 'Evento viejo C');
+  assert.equal(await serverCount('pos.sales'), SYNC_PAGE + 250);
+  assert.equal(await serverRecord('pos.events', 3333), undefined, 'nada local se sube');
+  assert.equal(await serverRecord('pos.sales', 3333), undefined);
+  const salesC = await C.page.evaluate(async () => (await getAll('sales')).map(s => s.id));
+  assert.equal(salesC.length, SYNC_PAGE + 250);
+  assert.ok(!salesC.includes(3333), 'venta vieja borrada');
+  assert.deepEqual(await C.page.evaluate(async () => (await getAll('events')).map(e => e.name)).then(n => n.filter(x => /viejo/.test(x))), []);
 
   // Un dispositivo nuevo las recibe todas (varias páginas)
   const D = await device(LUIS);

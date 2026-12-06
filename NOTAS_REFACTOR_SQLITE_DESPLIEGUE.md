@@ -6,6 +6,7 @@ Guía para publicar la rama `refactor/sqlite`. Nada de esto se ejecuta automáti
 
 - La Suite exige iniciar sesión en todas sus páginas. Sin sesión, el servidor solo entrega `/entrar/`.
 - Los datos viven en Turso (SQLite en la nube): configuración, catálogos, POS completo (eventos, ventas, inventario, caja, cierres) y Finanzas. IndexedDB y localStorage quedan solo como copia local de cada pestaña.
+- La base arranca con el seed inicial (punto 7). Los datos locales de la versión anterior se borran en cada dispositivo.
 - No hay modo sin conexión. Los Service Workers de la versión anterior se reemplazan solos por uno que borra su caché y se desregistra.
 - Configuración incluye cuatro apartados nuevos:
   - **Usuarios**: altas y bajas de cuentas de acceso.
@@ -28,6 +29,7 @@ turso db tokens create suite-a33   # → TURSO_AUTH_TOKEN
 | `TURSO_DATABASE_URL` | URL `libsql://…` de Turso |
 | `TURSO_AUTH_TOKEN` | token de Turso |
 | `SUITE_SESSION_SECRET` | 32 caracteres o más, aleatorio. Generar con `openssl rand -base64 48`. Si se cambia, se cierran todas las sesiones. |
+| `SUITE_ADMIN_PASSWORD` | Contraseña del usuario inicial. Solo se usa si la base no tiene ningún usuario: crea a `jcg@arcano33.app` (JCG). Nunca cambia un usuario existente. Opcional: `SUITE_ADMIN_EMAIL` y `SUITE_ADMIN_NAME`. |
 
 Sin estas variables, la API responde 503 ("Backend sin configurar").
 
@@ -44,6 +46,8 @@ npm run user:create -- --email jcg@arcano33.app --name "JCG"   # pide la contras
 
 Usa una contraseña fuerte. La contraseña nunca se guarda en archivos ni en el historial.
 
+Alternativa: si defines `SUITE_ADMIN_PASSWORD`, el servidor crea ese usuario solo en la primera apertura de una base sin usuarios. Cámbialo después en Configuración → Usuarios si la contraseña es provisoria.
+
 ## 5. Publicar
 
 1. Haz primero un despliegue de vista previa con `vercel` y revisa la lista del punto 6.
@@ -54,24 +58,29 @@ Usa una contraseña fuerte. La contraseña nunca se guarda en archivos ni en el 
 - [ ] Sin sesión, `/` y `/pos/` redirigen a `/entrar/?next=…`.
 - [ ] Sin sesión, `/pos/app.js` responde 401. Esto confirma que el middleware de Vercel (`middleware.js`) se ejecuta también para los archivos estáticos. **Hay que comprobarlo en el primer despliegue.**
 - [ ] `/api/health` responde 200.
+- [ ] Con sesión, `/api/_seed/suitea33-initial-seed.json` responde 404 (el seed no se publica).
+- [ ] Configuración → Historial muestra "Cargó los datos iniciales (seed)" y POS muestra las ventas del respaldo.
 - [ ] Iniciar sesión funciona, y el nombre del usuario aparece en el encabezado de cada módulo.
 - [ ] Configuración → Base de datos → "Descargar SQLite" entrega un archivo que abre en DB Browser for SQLite.
 - [ ] En un teléfono o tablet que tenía la versión instalada sin conexión, al abrir la Suite se recarga una vez y ya no queda ningún Service Worker. Se puede comprobar en Chrome desde chrome://serviceworker-internals.
 
-## 7. Primer uso de cada dispositivo (datos locales existentes)
+## 7. Datos iniciales (seed) y primer uso de cada dispositivo
 
-- **Siembra automática:** la primera vez que un dispositivo abre la Suite ya publicada, sube al servidor lo que el servidor todavía no tenga. Si el servidor ya tenía otro valor para el mismo dato, gana el servidor y el valor local se guarda aparte, en las tablas `kv_device_copies` y `records_device_copies`, para poder recuperarlo.
-- **Orden recomendado:**
-  1. Abre primero el dispositivo con los datos más completos.
-  2. Después abre los demás, uno a la vez.
-  3. Antes de abrir cada dispositivo, conviene descargar un Respaldo JSON (Configuración → Respaldo) como resguardo.
+- **Seed inicial:** el archivo `api/_seed/suitea33-initial-seed.json` es un respaldo de la versión anterior (4.20.98).
+  - La primera vez que el servidor abre una base limpia (sin datos en `kv` ni en `records`; los usuarios no cuentan), lo importa solo, en una transacción, y lo registra en Configuración → Historial ("Cargó los datos iniciales").
+  - Se aplica una sola vez: queda una marca en la tabla `counters` (`seed`), y aunque la base se vacíe después no se vuelve a aplicar.
+  - Si la base ya tiene datos (por ejemplo, claves de pruebas), no se aplica. Para sembrar, la base tiene que estar limpia.
+  - `npm run db:migrate` también lo aplica, porque abre la base.
+  - El respaldo es **parcial**: no trae productos, eventos, lotes, recetas, materia prima, clientes, cierres, caja ni asientos contables. Las ventas apuntan a eventos (ids 2 a 7) que no vienen en el respaldo.
+  - El archivo está versionado y viaja con las funciones de Vercel (`includeFiles` en `vercel.json`). No se sirve como archivo público; hay que comprobarlo en el primer despliegue: `/api/_seed/suitea33-initial-seed.json` debe responder 404.
+- **Los dispositivos ya no siembran el servidor.** El servidor rechaza los datos locales en la primera sincronización (`DEVICE_SEED_DISABLED`). Las tablas `kv_device_copies` y `records_device_copies` quedan solo como histórico.
+- **Primer uso de cada navegador:** la primera vez que abre la nueva versión, antes de cargar cualquier módulo, borra los datos de la versión anterior y carga los del servidor:
+  - borra todas las claves de la Suite en `localStorage` (`arcano33_`, `a33_`, `suite_a33_`), salvo la apariencia claro/oscuro;
+  - vacía todos los almacenes de `a33-pos` y `finanzasDB`, también los locales, al abrirlos por primera vez;
+  - elimina la base local `a33_venta_temporal`.
+  
+  Ocurre una sola vez por navegador (marca `a33_dispositivo_limpieza_v1`). **No se puede deshacer:** antes de publicar, exporta un respaldo JSON de cada dispositivo que tenga datos sin respaldar.
 - **Dispositivo nuevo:** como antes, el esquema de la base local de POS lo crea POS. En un dispositivo nuevo, abre POS una vez antes de usar Analítica, Exportaciones o Centro de Mando; si no, esos módulos se verán vacíos.
-- **Importante — el dominio:** el navegador guarda los datos locales por dominio.
-  - **Mismo dominio que la versión actual:** los datos locales se siembran solos.
-  - **Dominio nuevo:** el dispositivo llega vacío. En ese caso:
-    1. Exporta un Respaldo JSON desde la versión anterior.
-    2. Impórtalo en la nueva desde Configuración → Respaldo. La importación reemplaza los datos compartidos de todos los dispositivos.
-  - La subida de "Base de datos → Subir datos locales" también sirve como copia verificada en el servidor, pero todavía no se aplica sola.
 
 ## 8. Límites conocidos
 

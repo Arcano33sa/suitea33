@@ -8,6 +8,7 @@ const path = require('node:path');
 const { createClient } = require('@libsql/client');
 const { resolveDbConfig, localFilePathFromUrl } = require('./config');
 const { runMigrations } = require('./migrations');
+const { applySeedIfEmpty, ensureInitialAdmin } = require('./seed');
 
 let clientPromise = null;
 let clientInfo = null;
@@ -19,7 +20,13 @@ async function openClient(){
 
   const client = createClient({ url: config.url, authToken: config.authToken });
   const result = await runMigrations(client);
-  clientInfo = { mode: config.mode, schemaVersion: result.version };
+  // Base limpia: importa el seed inicial una sola vez (api/_lib/seed.js).
+  const seed = await applySeedIfEmpty(client);
+  if (seed.applied) console.log('[suite-a33] Seed inicial aplicado: ' + seed.kv + ' claves, ' + seed.records + ' registros.');
+  // Sin usuarios: administrador inicial desde SUITE_ADMIN_PASSWORD (si está definido).
+  const admin = await ensureInitialAdmin(client);
+  if (admin.created) console.log('[suite-a33] Usuario inicial creado: ' + admin.email + '.');
+  clientInfo = { mode: config.mode, schemaVersion: result.version, seed: seed.reason };
   return client;
 }
 

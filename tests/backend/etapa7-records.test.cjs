@@ -147,17 +147,20 @@ test('API records: bloques de ids disjuntos y por encima de lo existente', async
   await request('POST', '/api/records/write', { ops: [{ op: 'delete', store: 'pos.extras', id: 400 }] });
 });
 
-test('API records: primera sincronización siembra y guarda copia de lo que difiere', async () => {
+test('API records: los dispositivos ya no siembran el servidor (seed inicial)', async () => {
   await request('POST', '/api/records/write', { ops: [{ op: 'put', store: 'pos.rawMaterials', id: 1, data: { id: 1, n: 'Uva servidor' } }] });
   const r = await request('POST', '/api/records/sync', { since: 0, deviceId: 'disp-api', stores: ['pos.rawMaterials'],
     local: { 'pos.rawMaterials': [{ id: 1, data: { id: 1, n: 'Uva local' } }, { id: 2, data: { id: 2, n: 'Azúcar' } }] } });
-  assert.equal(r.json.seeded, 1);
-  assert.deepEqual(r.json.copied, ['pos.rawMaterials/1']);
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error, 'DEVICE_SEED_DISABLED');
   assert.deepEqual(await serverRecord('pos.rawMaterials', 1), { id: 1, n: 'Uva servidor' });
-  assert.deepEqual(await serverRecord('pos.rawMaterials', 2), { id: 2, n: 'Azúcar' });
+  assert.equal(await serverRecord('pos.rawMaterials', 2), undefined);
   const db = await getDb();
-  const copy = (await db.execute("SELECT data FROM records_device_copies WHERE store='pos.rawMaterials' AND record_id='1'")).rows[0];
-  assert.deepEqual(JSON.parse(copy.data), { id: 1, n: 'Uva local' });
+  assert.equal(Number((await db.execute('SELECT COUNT(*) AS n FROM records_device_copies')).rows[0].n), 0);
+  // Sin "local", la primera sincronización solo descarga.
+  const ok = await request('POST', '/api/records/sync', { since: 0, deviceId: 'disp-api', stores: ['pos.rawMaterials'] });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json.changes.map(c => c.data.n), ['Uva servidor']);
 });
 
 // ---------- navegador ----------
@@ -176,11 +179,12 @@ async function device(user, seed){
       const req = indexedDB.open('a33-pos', 1);
       req.onupgradeneeded = () => {
         for (const name of ['products', 'extras', 'banks', 'rawMaterials']) req.result.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
+        req.result.createObjectStore('meta', { keyPath: 'id' });
       };
       req.onerror = () => reject(req.error);
       req.onsuccess = () => {
         const db = req.result;
-        const tx = db.transaction(Object.keys(seedData), 'readwrite');
+        const tx = db.transaction(Object.keys(seedData), 'readwrite'); // datos de la versión anterior
         for (const [store, rows] of Object.entries(seedData)) rows.forEach(r => tx.objectStore(store).put(r));
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => reject(tx.error);
@@ -212,20 +216,29 @@ function idb(page, fn, arg){
 const settled = page => page.waitForFunction(() => A33SyncDb.status().pending === 0);
 const localAll = (page, store) => idb(page, `const r = db.transaction(arg).objectStore(arg).getAll(); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);`, store);
 
-test('dos dispositivos: siembra, ids sin choques, cambios, borrados y transacciones abortadas', async () => {
-  const A = await device(ANA, { products: [{ id: 1, name: 'Vino A', productId: 'p-a' }], banks: [{ id: 1, name: 'Banco A' }] });
+test('dos dispositivos: limpieza de la versión anterior, ids sin choques, cambios, borrados y transacciones abortadas', async () => {
+  // Datos del servidor (en producción: el seed inicial).
+  await request('POST', '/api/records/write', { ops: [
+    { op: 'put', store: 'pos.products', id: 1, data: { id: 1, name: 'Vino A', productId: 'p-a' } },
+    { op: 'put', store: 'pos.banks', id: 1, data: { id: 1, name: 'Banco A' } }
+  ] });
+  // A tenía datos de la versión anterior: se vacía todo (también meta) y no se sube nada.
+  const A = await device(ANA, { products: [{ id: 1, name: 'Vino viejo', productId: 'p-v' }, { id: 5, name: 'Solo local', productId: 'p-l' }],
+    meta: [{ id: 'currentEventId', value: 99 }] });
   await open(A.page, '/catalogos/');
   // (Catálogos puede migrar el producto al cargar y agregarle campos: se comparan los de origen)
-  const seeded = await serverRecord('pos.products', 1);
-  assert.deepEqual({ id: seeded.id, name: seeded.name, productId: seeded.productId }, { id: 1, name: 'Vino A', productId: 'p-a' }, 'A siembra el servidor');
+  assert.deepEqual((await localAll(A.page, 'products')).map(p => p.name), ['Vino A'], 'datos viejos borrados; gana el servidor');
+  assert.deepEqual((await localAll(A.page, 'meta')).filter(m => m.id === 'currentEventId'), [], 'almacenes locales también vaciados');
+  assert.equal(await serverRecord('pos.products', 5), undefined, 'nada local se sube');
+  assert.equal((await serverRecord('pos.products', 1)).name, 'Vino A');
   assert.equal((await serverRecord('pos.banks', 1)).name, 'Banco A');
+  assert.deepEqual(JSON.parse(await A.page.evaluate(() => localStorage.getItem('a33_dispositivo_limpieza_v1'))).idb, ['finanzasDB'], 'a33-pos ya limpia');
 
   const B = await device(LUIS, { products: [{ id: 1, name: 'Vino B', productId: 'p-b' }] });
   await open(B.page, '/catalogos/');
   assert.deepEqual((await localAll(B.page, 'products')).map(p => p.name), ['Vino A'], 'gana el servidor');
   const db = await getDb();
-  const copies = (await db.execute("SELECT data FROM records_device_copies WHERE store='pos.products'")).rows.map(r => JSON.parse(r.data).name);
-  assert.ok(copies.includes('Vino B'), 'el producto local de B no se pierde');
+  assert.equal(Number((await db.execute('SELECT COUNT(*) AS n FROM records_device_copies')).rows[0].n), 0, 'ya no se guardan copias de dispositivos');
   assert.deepEqual((await localAll(B.page, 'banks')).map(b => b.name), ['Banco A']);
 
   // Ambos crean productos sin id (autoincremento): ids distintos asignados por el servidor

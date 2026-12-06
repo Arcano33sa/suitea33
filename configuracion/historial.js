@@ -78,6 +78,7 @@
       case 'user.create': return 'Creó el usuario #' + (e.recordId || '');
       case 'user.update': return 'Modificó el usuario #' + (e.recordId || '');
       case 'db.download': return 'Descargó una copia SQLite de la base';
+      case 'seed.apply': return 'Cargó los datos iniciales (seed) en la base limpia';
       case 'kv.set': return 'Guardó ' + (e.recordId || 'un dato compartido');
       case 'kv.delete': return 'Borró ' + (e.recordId || 'un dato compartido');
       case 'kv.first_sync': return 'Primera sincronización de un dispositivo (datos compartidos)';
