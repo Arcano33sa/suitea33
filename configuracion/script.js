@@ -1591,9 +1591,9 @@
     }catch(_){ node.textContent = 'Registro no comprobable: no se pudo leer o validar la información de la última descarga.'; }
   }
 
-  function downloadBackup(filename, content, type, preparedAt){
+  async function downloadBackup(filename, content, type, preparedAt){
     // Registrar después de solicitar la descarga: preparar o cancelar no cambia la fecha.
-    downloadTextFile(filename, content);
+    if (await downloadTextFile(filename, content) === false) return false;
     const record = { schemaVersion:1, type, preparedAt, requestedAt:new Date().toISOString(), filename };
     lastExportSession = record;
     try{
@@ -1601,18 +1601,44 @@
       lastExportWriteFailed = false;
     }catch(_){ lastExportWriteFailed = true; }
     renderLastBackupExport();
+    return true;
   }
 
-  function downloadTextFile(filename, content){
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  let jsonExportBusy = false;
+  async function downloadTextFile(filename, content){
+    if (jsonExportBusy) return false;
+    jsonExportBusy = true;
+    try{
+      const blob = new Blob([content], { type: 'application/json' });
+      if (typeof navigator.canShare === 'function' && typeof navigator.share === 'function'){
+        const file = new File([blob], filename, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })){
+          try{
+            // Invocar desde el clic: iPadOS necesita la activación del usuario.
+            await navigator.share({ files: [file] });
+            return true;
+          }catch(error){
+            if (error?.name === 'AbortError') return false;
+            // Si el sistema rechaza compartir el JSON, conservar la descarga.
+          }
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      // Safari puede seguir leyendo el blob mientras se elige destino en Archivos.
+      // Mantenerlo válido durante la vida del documento; el navegador lo libera al salir.
+      return true;
+    }catch(error){
+      showToast('No se pudo entregar el JSON para guardar. Intentá exportarlo de nuevo.');
+      return false;
+    }finally{
+      jsonExportBusy = false;
+    }
   }
 
   function showToast(message, ms = 4000){
@@ -2692,7 +2718,7 @@
             bodyHtml: buildCustomSummaryHtml(result),
             primaryText: 'Descargar personalizado',
             onPrimary: async () => {
-              downloadBackup(buildCustomBackupFilename(), result.jsonString, 'partial', result.backup.meta.exportedAt);
+              if (!await downloadBackup(buildCustomBackupFilename(), result.jsonString, 'partial', result.backup.meta.exportedAt)) return;
               hideModal();
               showToast('Descarga de respaldo personalizado solicitada. Verificá que el archivo esté guardado.');
             },
@@ -3845,7 +3871,7 @@
         bodyHtml: summaryHtml,
         primaryText: 'Descargar respaldo',
         onPrimary: async () => {
-          downloadBackup(buildBackupFilename(), jsonString, 'full', backup.meta.exportedAt);
+          if (!await downloadBackup(buildBackupFilename(), jsonString, 'full', backup.meta.exportedAt)) return;
           hideModal();
           showToast('Descarga de respaldo solicitada. Verificá que el archivo esté guardado.');
         },
@@ -3947,8 +3973,8 @@
               title:'Respaldo previo a importación',
               bodyHtml:'<div>Antes de importar, descargá una copia completa del estado actual.</div><div class="small-note">Comprobá que el archivo se guardó. Esta aplicación confirma la solicitud de descarga, pero no puede comprobar el guardado final en disco.</div>',
               primaryText:'Descargar respaldo previo',
-              onPrimary:() => {
-                downloadBackup(recovery.filename, recovery.jsonString, 'recovery', recovery.preparedAt);
+              onPrimary:async() => {
+                if (!await downloadBackup(recovery.filename, recovery.jsonString, 'recovery', recovery.preparedAt)) return;
                 showModal({
                   title:'Confirmar respaldo previo',
                   bodyHtml:'<div>Verificá que el respaldo previo está guardado y cerrá las demás pestañas de Suite A33 antes de continuar.</div>',
