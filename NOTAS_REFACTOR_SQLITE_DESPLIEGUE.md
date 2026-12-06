@@ -57,7 +57,8 @@ Alternativa: si defines `SUITE_ADMIN_PASSWORD`, el servidor crea ese usuario sol
 
 - [ ] Sin sesión, `/` y `/pos/` redirigen a `/entrar/?next=…`.
 - [ ] Sin sesión, `/pos/app.js` responde 401. Esto confirma que el middleware de Vercel (`middleware.js`) se ejecuta también para los archivos estáticos. **Hay que comprobarlo en el primer despliegue.**
-- [ ] `/api/health` responde 200.
+- [ ] `/api/health` responde 200. Esto confirma que la reescritura de `vercel.json` lleva `/api/...` a la función única `api/index.js` (punto 8).
+- [ ] En Vercel → Deployment → Functions aparece una sola función de la API (`api/index.js`).
 - [ ] Con sesión, `/api/_seed/suitea33-initial-seed.json` responde 404 (el seed no se publica).
 - [ ] Configuración → Historial muestra "Cargó los datos iniciales (seed)" y POS muestra las ventas del respaldo.
 - [ ] Iniciar sesión funciona, y el nombre del usuario aparece en el encabezado de cada módulo.
@@ -82,7 +83,16 @@ Alternativa: si defines `SUITE_ADMIN_PASSWORD`, el servidor crea ese usuario sol
   Ocurre una sola vez por navegador (marca `a33_dispositivo_limpieza_v1`). **No se puede deshacer:** antes de publicar, exporta un respaldo JSON de cada dispositivo que tenga datos sin respaldar.
 - **Dispositivo nuevo:** como antes, el esquema de la base local de POS lo crea POS. En un dispositivo nuevo, abre POS una vez antes de usar Analítica, Exportaciones o Centro de Mando; si no, esos módulos se verán vacíos.
 
-## 8. Límites conocidos
+## 8. Una sola función en Vercel
+
+El plan Hobby admite pocas funciones por despliegue (12), y la API tiene 16 rutas. Por eso:
+
+- Todas las rutas `/api/...` las atiende una única función, `api/index.js`. `vercel.json` reescribe `/api/<ruta>` → `/api?__ruta=<ruta>`, y las URL que usa la Suite no cambian.
+- Los handlers viven en `api/_rutas/`. Vercel no cuenta como funciones las carpetas que empiezan con `_`.
+- La tabla de rutas está en `api/_lib/router.js`. **Para agregar un endpoint**, crea el archivo en `api/_rutas/` y agrégalo a esa tabla. Un archivo `.js` nuevo fuera de `api/_*` sería una función más; la prueba `tests/backend/router-unica-funcion.test.cjs` lo detecta.
+- El servidor local (`npm run dev`) usa la misma entrada y la misma tabla.
+
+## 9. Límites conocidos
 
 - **Peticiones y respuestas:** Vercel limita cada petición y cada respuesta de una función a unos 4,5 MB.
   - La sincronización envía y recibe por tandas.

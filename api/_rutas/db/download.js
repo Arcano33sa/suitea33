@@ -3,11 +3,11 @@
   GET /api/db/download — descarga una copia SQLite de la base (requiere sesión).
   La copia no incluye hashes de contraseña. Cada descarga queda en audit_log.
 */
-const { handler, sendDownload } = require('../_lib/http');
-const { getDb } = require('../_lib/db');
-const { requireUser } = require('../_lib/auth');
-const { writeAudit } = require('../_lib/audit');
-const { buildSnapshot, snapshotFileName } = require('../_lib/snapshot');
+const { handler, sendDownload } = require('../../_lib/http');
+const { getDb } = require('../../_lib/db');
+const { requireUser } = require('../../_lib/auth');
+const { writeAudit } = require('../../_lib/audit');
+const { buildSnapshot, snapshotFileName } = require('../../_lib/snapshot');
 
 module.exports = handler(['GET'], async (req, res) => {
   const db = await getDb();

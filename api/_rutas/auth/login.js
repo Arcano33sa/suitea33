@@ -4,12 +4,12 @@
   - Respuesta idéntica para correo inexistente o contraseña errónea (no permite enumerar usuarios).
   - Freno por fuerza bruta: 10 intentos fallidos por correo en 15 minutos → 429.
 */
-const { handler, sendJson, readJsonBody, HttpError } = require('../_lib/http');
-const { getDb } = require('../_lib/db');
-const { verifyPassword, dummyHash } = require('../_lib/password');
-const { setSessionCookie } = require('../_lib/session');
-const { getUserWithHashByEmail, normalizeEmail, publicUser } = require('../_lib/users');
-const { writeAudit } = require('../_lib/audit');
+const { handler, sendJson, readJsonBody, HttpError } = require('../../_lib/http');
+const { getDb } = require('../../_lib/db');
+const { verifyPassword, dummyHash } = require('../../_lib/password');
+const { setSessionCookie } = require('../../_lib/session');
+const { getUserWithHashByEmail, normalizeEmail, publicUser } = require('../../_lib/users');
+const { writeAudit } = require('../../_lib/audit');
 
 const MAX_FAILURES = 10;
 const WINDOW_MS = 15 * 60 * 1000;

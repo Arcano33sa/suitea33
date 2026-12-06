@@ -4,10 +4,10 @@
   POST /api/uploads { deviceLabel, totalParts, totalBytes, sha256 } — abre una subida.
   Requiere sesión. Ver api/_lib/uploads.js.
 */
-const { handler, sendJson, readJsonBody } = require('../_lib/http');
-const { getDb } = require('../_lib/db');
-const { requireUser } = require('../_lib/auth');
-const { listUploads, createUpload, publicUpload } = require('../_lib/uploads');
+const { handler, sendJson, readJsonBody } = require('../../_lib/http');
+const { getDb } = require('../../_lib/db');
+const { requireUser } = require('../../_lib/auth');
+const { listUploads, createUpload, publicUpload } = require('../../_lib/uploads');
 
 module.exports = handler(['GET', 'POST'], async (req, res) => {
   const db = await getDb();

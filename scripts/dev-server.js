@@ -13,8 +13,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const API_DIR = path.join(ROOT_DIR, 'api');
 const gate = require('../api/_lib/gate');
+const router = require('../api/_lib/router');
+const apiEntry = require('../api/index');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -53,48 +54,18 @@ function sendText(res, status, text){
   res.end(text);
 }
 
-function isFile(file){
-  try{ return fs.statSync(file).isFile(); }catch(_){ return false; }
-}
-
-// Primer archivo "[param].js" de un directorio (rutas dinámicas estilo Vercel).
-function dynamicSegmentFile(dir){
-  let names = [];
-  try{ names = fs.readdirSync(dir); }catch(_){ return null; }
-  const name = names.sort().find(n => /^\[[A-Za-z0-9_]+\]\.js$/.test(n));
-  return name ? { file: path.join(dir, name), param: name.slice(1, -4) } : null;
-}
-
 /*
-  Resuelve /api/... a un archivo de api/ como lo hace Vercel:
-  /api/x → api/x.js | api/x/index.js ; /api/users/5 → api/users/[id].js con params.id = "5".
-  Devuelve { file, params } o null.
+  Resuelve /api/... con la misma tabla de rutas que usa Vercel (api/_lib/router.js):
+  /api/users/5 → api/_rutas/users/[id].js con params.id = "5". Devuelve { route, params } o null.
 */
 function resolveApiHandlerFile(pathname){
-  const rel = pathname.replace(/^\/api\/?/, '').replace(/\/+$/, '');
-  if (!rel) return null;
-  const parts = rel.split('/');
-  if (parts.some(p => !p || p === '.' || p === '..' || p.startsWith('_') || p.startsWith('.') || !/^[A-Za-z0-9_-]+$/.test(p))) return null;
-
-  const exact = [path.join(API_DIR, ...parts) + '.js', path.join(API_DIR, ...parts, 'index.js')]
-    .find(file => file.startsWith(API_DIR + path.sep) && isFile(file));
-  if (exact) return { file: exact, params: {} };
-
-  const dyn = dynamicSegmentFile(path.join(API_DIR, ...parts.slice(0, -1)));
-  if (dyn && dyn.file.startsWith(API_DIR + path.sep)) return { file: dyn.file, params: { [dyn.param]: parts[parts.length - 1] } };
-  return null;
+  const found = router.resolveRoute(pathname);
+  return found ? { route: found.route, params: found.params } : null;
 }
 
-async function handleApi(req, res, url){
-  const route = resolveApiHandlerFile(url.pathname);
-  if (!route){
-    res.statusCode = 404;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return res.end(JSON.stringify({ ok: false, error: 'NOT_FOUND', message: 'Endpoint no encontrado.' }));
-  }
-  req.query = Object.assign(Object.fromEntries(url.searchParams.entries()), route.params);
-  const fn = require(route.file);
-  return fn(req, res);
+// Igual que en Vercel: una sola entrada (api/index.js) reparte todas las rutas.
+async function handleApi(req, res){
+  return apiEntry(req, res);
 }
 
 function handleStatic(req, res, url){
@@ -151,7 +122,7 @@ function createDevServer(){
         return sendText(res, 401, 'Sesión requerida.');
       }
     }
-    Promise.resolve(isApi ? handleApi(req, res, url) : handleStatic(req, res, url)).catch(error => {
+    Promise.resolve(isApi ? handleApi(req, res) : handleStatic(req, res, url)).catch(error => {
       // eslint-disable-next-line no-console
       console.error('[dev-server]', error);
       if (!res.headersSent) sendText(res, 500, 'Error interno');

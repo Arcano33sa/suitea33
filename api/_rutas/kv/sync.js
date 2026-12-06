@@ -3,10 +3,10 @@
   POST /api/kv/sync { since, deviceId, local? } — cambios de claves compartidas desde "since".
   Ver api/_lib/kv.js. Requiere sesión.
 */
-const { handler, sendJson, readJsonBody } = require('../_lib/http');
-const { getDb } = require('../_lib/db');
-const { requireUser } = require('../_lib/auth');
-const { syncKv } = require('../_lib/kv');
+const { handler, sendJson, readJsonBody } = require('../../_lib/http');
+const { getDb } = require('../../_lib/db');
+const { requireUser } = require('../../_lib/auth');
+const { syncKv } = require('../../_lib/kv');
 
 module.exports = handler(['POST'], async (req, res) => {
   const db = await getDb();

@@ -4,10 +4,10 @@
   compartida. 409 KV_CONFLICT con { current } si otro dispositivo la cambió antes.
   Requiere sesión. Ver api/_lib/kv.js.
 */
-const { handler, sendJson, readJsonBody } = require('../_lib/http');
-const { getDb } = require('../_lib/db');
-const { requireUser } = require('../_lib/auth');
-const { putKey } = require('../_lib/kv');
+const { handler, sendJson, readJsonBody } = require('../../_lib/http');
+const { getDb } = require('../../_lib/db');
+const { requireUser } = require('../../_lib/auth');
+const { putKey } = require('../../_lib/kv');
 
 function routeKey(req){
   if (req.query && req.query.key != null) return String(req.query.key);

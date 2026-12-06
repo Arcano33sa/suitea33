@@ -6,11 +6,11 @@
   POST /api/uploads/:id { type: 'complete' }          — une, verifica (bytes + SHA-256) y valida.
   Requiere sesión. Los datos no se aplican a la Suite en esta etapa.
 */
-const { handler, sendJson, readJsonBody, HttpError, sendDownload } = require('../_lib/http');
-const { getDb } = require('../_lib/db');
-const { requireUser } = require('../_lib/auth');
-const { requireUpload, savePart, completeUpload, readPayload, publicUpload } = require('../_lib/uploads');
-const { writeAudit } = require('../_lib/audit');
+const { handler, sendJson, readJsonBody, HttpError, sendDownload } = require('../../_lib/http');
+const { getDb } = require('../../_lib/db');
+const { requireUser } = require('../../_lib/auth');
+const { requireUpload, savePart, completeUpload, readPayload, publicUpload } = require('../../_lib/uploads');
+const { writeAudit } = require('../../_lib/audit');
 
 function routeId(req){
   if (req.query && req.query.id != null) return req.query.id;

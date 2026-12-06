@@ -1,16 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/**/*.js": {
+    "api/index.js": {
       "includeFiles": "api/_seed/**"
     }
   },
+  "rewrites": [
+    { "source": "/api/:ruta(.+)", "destination": "/api?__ruta=:ruta" }
+  ],
   "headers": [
     {
       "source": "/api/(.*)",
-      "headers": [
-        { "key": "Cache-Control", "value": "no-store" }
-      ]
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     }
   ]
 }

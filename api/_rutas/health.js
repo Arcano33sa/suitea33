@@ -3,9 +3,9 @@
   GET /api/health — verifica que el backend responde y que la base de datos está accesible.
   No expone URLs, tokens ni rutas internas.
 */
-const { handler, sendJson } = require('./_lib/http');
-const { getDb, getDbInfo } = require('./_lib/db');
-const { latestVersion } = require('./_lib/migrations');
+const { handler, sendJson } = require('../_lib/http');
+const { getDb, getDbInfo } = require('../_lib/db');
+const { latestVersion } = require('../_lib/migrations');
 
 module.exports = handler(['GET'], async (req, res) => {
   let dbOk = false;
