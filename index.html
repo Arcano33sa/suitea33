@@ -637,15 +637,7 @@
             <a class="link-btn" href="pedidos/index.html" aria-label="Abrir Planificación de Pedidos">Abrir →</a>
           </div>
         </article>
-<article class="card" id="card-agenda-home" data-link="agenda/index.html">
-            <div class="pill"><span>🗓️</span><span>Agenda</span></div>
-            <h2>Agenda</h2>
-            <p>Organiza reuniones, tareas y compras planificadas con presupuesto, estados y exportación al Calendario.</p>
-            <div class="footer-row">
-              <span>Reuniones, Tareas y Compras separadas.</span>
-              <a class="link-btn" href="agenda/index.html" aria-label="Abrir Agenda">Abrir →</a>
-            </div>
-          </article>
+
 </div></section>
 <section class="menu-section" aria-labelledby="menu-group-1"><h2 class="menu-title" id="menu-group-1">Producción y existencias</h2><div class="grid">
 <article class="card" data-link="calculadora/index.html">
@@ -704,13 +696,13 @@
             <a class="link-btn" href="analitica/index.html" aria-label="Abrir Analítica de Ventas">Abrir →</a>
           </div>
         </article>
-<article class="card" data-link="finanzas/index.html#tab=cajachica">
-            <div class="pill"><span>💵</span><span>Caja Chica</span></div>
-            <h2>Caja Chica</h2>
-            <p>Control rápido del efectivo físico en C$ y USD.</p>
+<article class="card" id="card-agenda-home" data-link="agenda/index.html">
+            <div class="pill"><span>🗓️</span><span>Agenda</span></div>
+            <h2>Agenda</h2>
+            <p>Organiza reuniones, tareas y compras planificadas con presupuesto, estados y exportación al Calendario.</p>
             <div class="footer-row">
-              <span>Acceso directo operativo.</span>
-              <a class="link-btn" href="finanzas/index.html#tab=cajachica" aria-label="Abrir Caja Chica">Abrir →</a>
+              <span>Reuniones, Tareas y Compras separadas.</span>
+              <a class="link-btn" href="agenda/index.html" aria-label="Abrir Agenda">Abrir →</a>
             </div>
           </article>
 <article class="card" data-link="exportaciones/index.html">
@@ -1327,16 +1319,41 @@
       modal.style.display = 'none';
     }
 
-    function downloadTextFile(filename, content){
-      const blob = new Blob([content], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    let jsonExportBusy = false;
+    async function downloadTextFile(filename, content){
+      if (jsonExportBusy) return false;
+      jsonExportBusy = true;
+      try{
+        const blob = new Blob([content], { type: 'application/json' });
+        if (typeof navigator.canShare === 'function' && typeof navigator.share === 'function'){
+          const file = new File([blob], filename, { type: 'application/json' });
+          if (navigator.canShare({ files: [file] })){
+            try{
+              // Invocar desde el clic: iPadOS necesita la activación del usuario.
+              await navigator.share({ files: [file] });
+              return true;
+            }catch(error){
+              if (error?.name === 'AbortError') return false;
+              // Si el sistema rechaza compartir el JSON, conservar la descarga.
+            }
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        // Safari puede seguir leyendo el blob mientras se elige destino en Archivos.
+        // Mantenerlo válido durante la vida del documento; el navegador lo libera al salir.
+        return true;
+      }catch(error){
+        showToast('No se pudo entregar el JSON para guardar. Intentá exportarlo de nuevo.');
+        return false;
+      }finally{
+        jsonExportBusy = false;
+      }
     }
 
     // --- Toast ---
@@ -1980,7 +1997,7 @@
               bodyHtml: summaryHtml,
               primaryText: 'Descargar respaldo',
               onPrimary: async () => {
-                downloadTextFile(buildBackupFilename(), jsonString);
+                if (!await downloadTextFile(buildBackupFilename(), jsonString)) return;
                 hideModal();
               },
               cancelText: 'Cancelar',
