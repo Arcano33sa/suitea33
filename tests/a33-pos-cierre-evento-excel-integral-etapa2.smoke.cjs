@@ -119,6 +119,7 @@ function between(source, startToken, endToken){
     {eventId:10,productId:'prd-historico',productName:'Producto eliminado',qty:2}
   ];
   const inventorySandbox = {
+    async getInventoryEntries(eventId){ return entries.filter(entry=>Number(entry.eventId)===Number(eventId)); },
     async getAll(store){ return store === 'products' ? products : (store === 'inventory' ? entries : []); },
     catalogProductInternalIdPOS:p=>p.id,
     catalogProductStableIdPOS:p=>p.productId,

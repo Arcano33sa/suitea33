@@ -18,6 +18,10 @@ data.clear(); data.set(archiveKey, JSON.stringify([old]));
 ctx.input = { id: 'lote_1700000000000', codigo: '001', createdAt: '2026-11-01T12:30:00.000Z',
   fecha: '2026-10-31', caducidad: '2026-12-31', notas: 'Primera línea\nSegunda línea: ñ',
   status: 'EN_EVENTO', assignedEventId: 'e1', assignedEventName: 'Feria',
+  loteType:'SOBRANTE', parentLotIds:['a','b'], sourceEventId:10, sourceEventName:'Origen',
+  transferenciaLote:{schema:2,origenes:[{parentLotId:'a',productos:[{productId:'djeba',cantidad:6}]}]},
+  transferenciasHijos:[{schema:2,childLotId:'h2',sourceEventId:'e1',productos:[{productId:'djeba',cantidad:2}]}],
+  assignmentHistory:[{eventId:'e1'}], assignedCargaId:'carga-e1',
   productosProducidos: [{ productId: 'djeba', Letra: 'D', cantidad: 6 }] };
 const before = JSON.stringify(ctx.input);
 vm.runInContext("archiveLote(input, '2026-11-18T12:00:00.000Z')", ctx);
@@ -28,6 +32,7 @@ for (const field of ['fecha', 'caducidad', 'notas', 'createdAt', 'assignedEventI
   assert.equal(saved[field], ctx.input[field], `Conserva ${field} tras guardar y leer JSON`);
 }
 assert.deepEqual(saved.productosProducidos, ctx.input.productosProducidos);
+for(const field of ['loteType','parentLotIds','sourceEventId','sourceEventName','transferenciaLote','transferenciasHijos','assignmentHistory','assignedCargaId']) assert.deepEqual(saved[field],ctx.input[field],`Conserva trazabilidad ${field}`);
 assert.equal(JSON.stringify(ctx.input), before, 'No modifica el lote original');
 ctx.input = { id: 'legacy', codigo: 'OLD', status: 'DISPONIBLE' };
 vm.runInContext("archiveLote(input, '2026-11-18T12:00:00.000Z')", ctx);

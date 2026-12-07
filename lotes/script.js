@@ -779,8 +779,11 @@ function getTransferredToChildrenA33(lote){
     }
   };
 
+  const outgoing = Array.isArray(lote?.transferenciasHijos) ? lote.transferenciasHijos : [];
   const summarized = Array.isArray(lote?.transferenciaHijo?.productos) && lote.transferenciaHijo.productos.length;
-  if (summarized){
+  if (outgoing.length){
+    for (const transfer of outgoing) addRows(transfer?.productos);
+  } else if (summarized){
     addRows(lote.transferenciaHijo.productos);
   } else {
     // Compatibilidad con múltiples hijos o registros históricos sin resumen en el padre.
@@ -790,8 +793,15 @@ function getTransferredToChildrenA33(lote){
       : (Array.isArray(loteNormalizationPoolA33) ? loteNormalizationPoolA33 : []);
     if (parentId){
       for (const child of pool){
-        if (!child || String(child.parentLotId || '').trim() !== parentId) continue;
-        addRows(getLoteTransferProductsA33(child));
+        if (!child) continue;
+        const origins = child.transferenciaLote?.origenes;
+        if (Array.isArray(origins)){
+          for (const origin of origins){
+            if (String(origin?.parentLotId || '').trim() === parentId) addRows(origin.productos);
+          }
+        } else if (String(child.parentLotId || '').trim() === parentId){
+          addRows(getLoteTransferProductsA33(child));
+        }
       }
     }
   }
@@ -1338,11 +1348,12 @@ function normalizeLoteRecord(lote){
   try{ backfillLoteIdentityInPlace(out); }catch(_){ }
 
   // Fechas
-  const fecha = normalizeDateYMD(out.fecha || out.fechaProd || out.fechaProduccion || out.createdAt);
+  const isTransfer = Number(out.transferenciaLote?.schema) === 2;
+  const fecha = normalizeDateYMD(out.fecha || out.fechaProd || out.fechaProduccion || (!isTransfer ? out.createdAt : ''));
   if (fecha) out.fecha = fecha;
   const cad = normalizeDateYMD(out.caducidad || out.exp || out.expiryDate);
   if (cad) out.caducidad = cad;
-  if (!out.caducidad && out.fecha){
+  if (!out.caducidad && out.fecha && !isTransfer){
     out.caducidad = calculateCaducidad(out.fecha) || '';
   }
 
@@ -1438,6 +1449,9 @@ function nonEditableFingerprint(lote){
     reversedAt: lote.reversedAt || null,
     reversedReason: lote.reversedReason || null,
     parentLotId: lote.parentLotId || null,
+    parentLotIds: lote.parentLotIds || null,
+    transferenciaLote: lote.transferenciaLote || null,
+    transferenciasHijos: lote.transferenciasHijos || null,
     loteType: lote.loteType || null,
     sourceEventId: lote.sourceEventId || null,
     sourceEventName: lote.sourceEventName || null,
@@ -1595,6 +1609,15 @@ function buildArchiveSnapshot(lote, deletedAtIso){
   return {
     archiveId: `arch_${Date.now()}_${stableLoteRecordId(lote)}`,
     originalId: lote?.id,
+    parentLotId: lote?.parentLotId || null,
+    parentLotIds: lote?.parentLotIds || null,
+    loteType: lote?.loteType || null,
+    sourceEventId: lote?.sourceEventId || null,
+    sourceEventName: lote?.sourceEventName || '',
+    transferenciaLote: lote?.transferenciaLote || null,
+    transferenciasHijos: lote?.transferenciasHijos || null,
+    assignmentHistory: lote?.assignmentHistory || null,
+    assignedCargaId: lote?.assignedCargaId || null,
     loteId: lote?.loteId || lote?.id || '',
     codigo: canonicalBatchCode(lote?.codigo || lote?.batchCode || ''),
     batchCode: canonicalBatchCode(lote?.batchCode || lote?.codigo || ''),
@@ -1892,7 +1915,7 @@ function buildLotePOSAvailabilityContract(lote){
   const items = getLoteAvailabilityIndicatorItems(lote, true);
   const loteId = stableLoteIdForPOS(lote);
   const loteCodigo = stableLoteCodeForPOS(lote);
-  const fecha = normalizeDateYMD(lote?.fecha || lote?.fechaProd || lote?.createdAt) || String(lote?.fecha || '').trim();
+  const fecha = normalizeDateYMD(lote?.fecha || lote?.fechaProd || (Number(lote?.transferenciaLote?.schema) !== 2 ? lote?.createdAt : '')) || String(lote?.fecha || '').trim();
   const remaining = getSnapshotRemainingInfo(lote);
   const storedCostMap = buildStoredCostSnapshotMap(lote);
   const productos = [];
@@ -2024,6 +2047,336 @@ function buildAllLotesPOSAvailabilityContract(lotes){
   };
 }
 
+// Consulta de trazabilidad: nunca modifica Lotes ni la base de POS.
+let loteTraceDetailSequencePOS = 0;
+
+function loteTraceIdPOS(lote){
+  return String(lote?.originalId || lote?.id || lote?.loteId || '').trim();
+}
+
+function loteTraceOriginsPOS(lote){
+  const origins = lote?.transferenciaLote?.origenes;
+  if (Array.isArray(origins) && origins.length) return origins;
+  const ids = Array.isArray(lote?.parentLotIds) && lote.parentLotIds.length ? lote.parentLotIds : [lote?.parentLotId];
+  return [...new Set(ids.filter(Boolean).map(String))].map(parentLotId => ({parentLotId,
+    productos:ids.filter(Boolean).length === 1 ? getLoteTransferProductsA33(lote) : []}));
+}
+
+function buildLoteTraceGraphPOS(pool){
+  const records = new Map(), edges = new Map();
+  for (const lote of pool){
+    const id = loteTraceIdPOS(lote);
+    if (id && !records.has(id)) records.set(id,lote);
+  }
+  const add = (parentId,childId,eventId,at,products,parentCode) => {
+    const parent = String(parentId || ''), child = String(childId || '');
+    if (!parent || !child) return;
+    const key = JSON.stringify([parent,child]);
+    const existing = edges.get(key);
+    if (existing){
+      if (!existing.eventId) existing.eventId=eventId;
+      else if (eventId && String(existing.eventId)!==String(eventId)) existing.eventConflict=true;
+      if (!existing.at) existing.at=at;
+      if (!existing.products.length && Array.isArray(products)) existing.products=products;
+      if (!existing.parentCode) existing.parentCode=parentCode;
+    } else edges.set(key,{parentId:parent,childId:child,eventId,at,products:Array.isArray(products)?products:[],parentCode});
+  };
+  for (const [id,lote] of records){
+    for (const origin of loteTraceOriginsPOS(lote)) add(origin.parentLotId,id,origin.sourceEventId || lote.sourceEventId,lote.transferenciaLote?.createdAt || lote.createdAt,origin.productos,origin.parentLotCode);
+  }
+  for (const [id,lote] of records){
+    const outgoing = Array.isArray(lote.transferenciasHijos) ? lote.transferenciasHijos : [lote.transferenciaHijo].filter(Boolean);
+    for (const transfer of outgoing) add(id,transfer.childLotId,transfer.sourceEventId,transfer.createdAt,transfer.productos,lote.codigo);
+  }
+  const parents = new Map(), children = new Map();
+  for (const edge of edges.values()){
+    if (!parents.has(edge.childId)) parents.set(edge.childId,[]);
+    if (!children.has(edge.parentId)) children.set(edge.parentId,[]);
+    parents.get(edge.childId).push(edge); children.get(edge.parentId).push(edge);
+  }
+  const orderedEdges = [...edges.values()].sort((a,b)=>String(a.at || '9999').localeCompare(String(b.at || '9999')));
+  return {records,edges:orderedEdges,parents,children};
+}
+
+function walkLoteTracePOS(graph,id,direction){
+  const ids = new Set(), pending = [String(id)];
+  while(pending.length){
+    const next = pending.pop();
+    if (ids.has(next)) continue;
+    ids.add(next);
+    for (const edge of (graph[direction].get(next) || [])) pending.push(direction === 'parents' ? edge.parentId : edge.childId);
+  }
+  return ids;
+}
+
+function loteTraceCodePOS(graph,id){
+  const row = graph.records.get(String(id));
+  return String(row?.codigo || row?.batchCode || graph.edges.find(e=>e.parentId===String(id))?.parentCode || id);
+}
+
+function loteTraceSearchPOS(lote,graph){
+  const id = loteTraceIdPOS(lote);
+  const ids = new Set([...walkLoteTracePOS(graph,id,'parents'),...walkLoteTracePOS(graph,id,'children')]);
+  const terms = [];
+  for (const related of ids){
+    const row = graph.records.get(related);
+    terms.push(related,loteTraceCodePOS(graph,related),...batchCodeSearchTerms(loteTraceCodePOS(graph,related)),row?.sourceEventName,row?.sourceEventId);
+    for (const item of (Array.isArray(row?.assignmentHistory) ? row.assignmentHistory : [])) terms.push(item.eventId,item.eventName);
+  }
+  return terms.filter(Boolean).join(' ');
+}
+
+function appendLoteOriginChipPOS(line,lote){
+  const origins = loteTraceOriginsPOS(lote);
+  if (!origins.length) return;
+  const names = origins.map(origin => {
+    const parent = listView.byId.get(String(origin.parentLotId));
+    return parent?.codigo || origin.parentLotCode || origin.parentLotId;
+  });
+  const chip = document.createElement('span');
+  chip.className = 'chip chip--parent';
+  chip.textContent = 'De: ' + names.join(' · ');
+  chip.title = chip.textContent;
+  line.appendChild(chip);
+}
+
+async function readLoteTracePOSData(){
+  if (!window.indexedDB) throw new Error('No se pudo consultar POS.');
+  return new Promise((resolve,reject) => {
+    const request = window.indexedDB.open(A33_PRODUCTOS_DB_NAME);
+    let finished = false;
+    let connection, activeTransaction;
+    const timer = setTimeout(()=>finish(new Error('La consulta de POS tardó demasiado.')),8000);
+    const finish = (error,data) => {
+      if (finished) return;
+      finished = true; clearTimeout(timer);
+      if (error && activeTransaction){ try { activeTransaction.abort(); } catch(_){} }
+      if (connection) connection.close();
+      if (error) reject(error); else resolve(data);
+    };
+    // Abortamos una apertura que implicaría crear o actualizar la base.
+    request.onupgradeneeded = () => { request.transaction.abort(); };
+    request.onerror = () => finish(new Error('No se pudo leer el historial de POS.'));
+    request.onblocked = () => finish(new Error('POS está actualizando su base. Vuelve a consultar.'));
+    request.onsuccess = () => {
+      const database = request.result;
+      if (finished){ database.close(); return; }
+      connection = database;
+      database.onversionchange = () => database.close();
+      if (!database.objectStoreNames.contains('sales')){ finish(new Error('POS no tiene un registro de ventas disponible.')); return; }
+      const names = ['sales','events'].filter(name=>database.objectStoreNames.contains(name));
+      let transaction;
+      try { transaction = database.transaction(names,'readonly'); activeTransaction=transaction; }
+      catch(error){ finish(error); return; }
+      const data = {sales:[],events:[],available:true};
+      for (const name of names){
+        const read = transaction.objectStore(name).getAll();
+        read.onsuccess = () => { data[name] = read.result || []; };
+      }
+      transaction.oncomplete = () => finish(null,data);
+      transaction.onerror = transaction.onabort = () => finish(new Error('No se completó la lectura de ventas de POS.'));
+    };
+  });
+}
+
+function loteTraceSaleDatePOS(sale){
+  const date = String(sale.date || '').trim(), time = String(sale.time || '').trim();
+  if (date) return date + (time ? ' ' + time : '');
+  const raw = sale.createdAt || (/^\d{4}-\d\d-\d\dT/.test(time) ? time : '');
+  if (!raw) return 'Sin fecha registrada';
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? String(raw) : parsed.toLocaleString('es-NI');
+}
+
+function loteTraceSaleTimestampPOS(sale){
+  if (sale.date){
+    const time = /^\d\d:\d\d/.test(String(sale.time || '')) ? String(sale.time) : '00:00';
+    const parsed = Date.parse(String(sale.date) + 'T' + time);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const raw = sale.createdAt || sale.time;
+  const parsed = typeof raw === 'number' ? raw : Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function buildLoteTraceSalesPOS(graph,sales){
+  const byCode = new Map(), byLoad = new Map();
+  const index = (map,key,id) => {
+    if (!key) return;
+    if (!map.has(key)) map.set(key,new Set());
+    map.get(key).add(id);
+  };
+  for (const [id,lote] of graph.records){
+    index(byCode,batchCodeIdentityKey(lote.codigo || lote.batchCode),id);
+    index(byLoad,String(lote.assignedCargaId || ''),id);
+    for (const entry of (Array.isArray(lote.assignmentHistory) ? lote.assignmentHistory : [])) index(byLoad,String(entry.loteCargaId || ''),id);
+  }
+  const rows = [], unresolved = [];
+  for (const [position,sale] of sales.entries()){
+    if (!sale || sale.deletedAt || sale.cancelledAt || sale.anulada === true) continue;
+    const raw = [sale.loteAllocations,sale.lotAllocations,sale.lotTrace?.allocations,sale.economicSnapshot?.loteAllocations].find(rows=>Array.isArray(rows) && rows.length);
+    const allocations = raw || [{...sale.economicSnapshot,...sale,...sale.lotTrace}];
+    const grouped = new Map();
+    const qtyTotal = Number(sale.qty ?? sale.cantidad);
+    if (!Number.isFinite(qtyTotal) || !qtyTotal) continue;
+    let attributed = 0;
+    for (const allocation of allocations){
+      if (!allocation) continue;
+      const explicitId = String(allocation.loteId ?? allocation.lotId ?? '').trim();
+      const code = batchCodeIdentityKey(allocation.loteCodigo ?? allocation.codigoLote ?? allocation.lotCode ?? allocation.batchCode);
+      const carga = String(allocation.loteCargaId || '');
+      const candidates = explicitId ? new Set([explicitId]) : (byLoad.get(carga) || byCode.get(code) || new Set());
+      const qtyRaw = Number(allocation.qty ?? allocation.cantidad ?? (allocations.length === 1 ? Math.abs(qtyTotal) : NaN));
+      if (!Number.isFinite(qtyRaw) || qtyRaw === 0) continue;
+      const qty = Math.min(Math.abs(qtyRaw), Math.max(0,Math.abs(qtyTotal)-attributed));
+      if (!qty) continue;
+      attributed += qty;
+      if (candidates.size !== 1){ if (code || carga) unresolved.push({saleId:sale.id,code,candidates:[...candidates]}); continue; }
+      const loteId = [...candidates][0];
+      grouped.set(loteId,(grouped.get(loteId) || 0) + qty);
+    }
+    for (const [loteId,qty] of grouped){
+      rows.push({saleId:sale.id ?? 'sin-id-'+position,loteId,eventId:sale.eventId,eventName:sale.eventName || '',
+        date:loteTraceSaleDatePOS(sale),timestamp:loteTraceSaleTimestampPOS(sale),productId:sale.productStableId || sale.productSnapshot?.productId || sale.productId || '',
+        productName:sale.productNameSnapshot || sale.productName || sale.productSnapshot?.name || 'Producto histórico',
+        qty:(sale.isReturn || qtyTotal < 0) ? -qty : qty,courtesy:!!sale.courtesy});
+    }
+  }
+  return {rows,unresolved};
+}
+
+function buildLoteTraceReportPOS(lote,graph,data,matchedSales){
+  const id = loteTraceIdPOS(lote), descendants = walkLoteTracePOS(graph,id,'children');
+  const related = new Set(descendants);
+  for (const child of descendants) for (const ancestor of walkLoteTracePOS(graph,child,'parents')) related.add(ancestor);
+  const eventNames = new Map((data.events || []).map(e=>[String(e.id),e.name]));
+  for (const record of graph.records.values()){
+    if (record.assignedEventName) eventNames.set(String(record.assignedEventId),record.assignedEventName);
+    if (record.sourceEventName) eventNames.set(String(record.sourceEventId),record.sourceEventName);
+    for (const event of (Array.isArray(record.assignmentHistory) ? record.assignmentHistory : [])) if (event.eventName) eventNames.set(String(event.eventId),event.eventName);
+  }
+  const eventName = key => key == null || key === '' ? 'Sin evento registrado' : (eventNames.get(String(key)) || ('Evento ' + key));
+  const edges = graph.edges.filter(e=>related.has(e.parentId) && related.has(e.childId));
+  const visits = [], seen = new Set();
+  const visit = (lotId,eventId,at,type) => {
+    if (eventId == null || eventId === '') return;
+    const key = JSON.stringify([lotId,String(eventId),type,at || '']);
+    if (seen.has(key)) return;
+    seen.add(key); visits.push({loteId:lotId,eventId,eventName:eventName(eventId),at:at || '',type});
+  };
+  for (const lotId of related){
+    const record = graph.records.get(lotId);
+    if (!record) continue;
+    for (const entry of (Array.isArray(record.assignmentHistory) ? record.assignmentHistory : [])) visit(lotId,entry.eventId,entry.at,entry.type === 'REVERSE_ASSIGN' ? 'Asignación reversada' : 'Carga al evento');
+    if (!visits.some(v=>v.loteId===lotId && String(v.eventId)===String(record.assignedEventId) && v.type==='Carga al evento')) visit(lotId,record.assignedEventId,record.assignedAt,'Carga al evento');
+    for (const key of Object.keys(record.eventUsage || {})) if (!visits.some(v=>v.loteId===lotId && String(v.eventId)===key)) visit(lotId,key,'','Registro histórico de uso');
+  }
+  for (const edge of edges) visit(edge.childId,edge.eventId,edge.at,'Creación de sobrante');
+  visits.sort((a,b)=>String(a.at || '9999').localeCompare(String(b.at || '9999')));
+  const matched = matchedSales || buildLoteTraceSalesPOS(graph,data.sales || []);
+  const sales = matched.rows.filter(row=>related.has(row.loteId)).map(row=>({...row,eventName:row.eventName || eventName(row.eventId),scope:row.loteId===id?'Este lote':'Lote vinculado'}));
+  sales.sort((a,b)=>(a.timestamp ?? Infinity)-(b.timestamp ?? Infinity) || String(a.saleId).localeCompare(String(b.saleId)));
+  const warnings = [];
+  if (edges.some(edge=>edge.eventConflict)) warnings.push('Hay vínculos históricos con eventos de origen distintos para el mismo hijo; revisa sus registros.');
+  if (!data.available) warnings.push(data.error || 'No se pudo consultar el detalle de ventas de POS.');
+  if (data.available && !sales.some(row=>row.loteId===id) && Object.values(lote.eventUsage || {}).some(snapshot=>Number(snapshot?.soldTotal)>0)) warnings.push('Existe un resumen histórico de ventas sin detalle vinculado a este lote; no se inventan fechas ni cantidades.');
+  if (matched.unresolved.some(row=>row.candidates.some(key=>related.has(key)))) warnings.push('Hay ventas históricas con código repetido: no se atribuyen a un lote sin un vínculo único.');
+  if ([...related].some(key=>!graph.records.has(key))) warnings.push('Parte del recorrido conserva referencias a lotes que ya no están disponibles.');
+  const visiting = new Set(), done = new Set();
+  const cycle = key => {
+    if (visiting.has(key)) return true;
+    if (done.has(key)) return false;
+    visiting.add(key);
+    for (const edge of (graph.children.get(key) || [])) if (related.has(edge.childId) && cycle(edge.childId)) return true;
+    visiting.delete(key); done.add(key); return false;
+  };
+  if ([...related].some(cycle)) warnings.push('Hay un vínculo circular en el histórico; se muestra una sola vez cada registro.');
+  const lines = ['Orígenes y transferencias:'];
+  if (!edges.length) lines.push('Sin transferencias registradas.');
+  for (const edge of edges){
+    const quantities = edge.products.map(p=>`${p.nombreSnapshot || p.Letra || p.productId || 'Producto'}: ${p.cantidad ?? p.unidades ?? p.qty ?? 'sin cantidad'}`).join(' · ');
+    lines.push(`${loteTraceCodePOS(graph,edge.parentId)} → ${loteTraceCodePOS(graph,edge.childId)} · ${eventName(edge.eventId)} · ${edge.at ? formatDateTime(edge.at) : 'Sin fecha registrada'} · ${quantities || 'Sin cantidades históricas registradas'}`);
+  }
+  lines.push('Recorrido por eventos:');
+  if (!visits.length) lines.push('Sin eventos registrados.');
+  for (const row of visits) lines.push(`${loteTraceCodePOS(graph,row.loteId)} · ${row.eventName} · ${row.type} · ${row.at ? formatDateTime(row.at) : 'Sin fecha registrada'}`);
+  lines.push('Ventas de este lote:');
+  const direct = sales.filter(row=>row.scope==='Este lote');
+  if (data.available && !direct.length) lines.push('No hay ventas con un vínculo de lote registrado en POS.');
+  const saleLine = row => `${row.qty < 0 ? 'Devolución' : row.courtesy ? 'Cortesía' : 'Venta'} ${row.saleId} · ${row.date} · ${row.eventName} · Lote ${loteTraceCodePOS(graph,row.loteId)} · ${row.productName} · ${Math.abs(row.qty)} unidad(es)`;
+  direct.forEach(row=>lines.push(saleLine(row)));
+  lines.push('Ventas de lotes vinculados:');
+  lines.push('Las cantidades corresponden al lote vendido indicado; no se suman como ventas de este lote.');
+  const linked = sales.filter(row=>row.scope!=='Este lote');
+  if (data.available && !linked.length) lines.push('Sin ventas vinculadas registradas.');
+  linked.forEach(row=>lines.push(saleLine(row)));
+  warnings.forEach(message=>lines.push(message));
+  return {id,related,edges,visits,sales,warnings,lines};
+}
+
+function buildLoteTraceExportSheetsPOS(graph,data){
+  const transfers = [['Lote origen','Lote hijo','Evento origen','Fecha transferencia','Producto','productId','Unidades','Costo unitario','Costo total']];
+  const visits = [['Lote','Evento','Movimiento','Fecha']];
+  const sales = [['Venta ID','Fecha','Evento','Lote vendido','Producto','productId','Movimiento','Unidades']];
+  const warnings = new Set();
+  const matchedSales = buildLoteTraceSalesPOS(graph,data.sales || []);
+  const eventNames = new Map((data.events || []).map(e=>[String(e.id),e.name]));
+  const visitsSeen = new Set();
+  for (const lote of graph.records.values()){
+    const report = buildLoteTraceReportPOS(lote,graph,data,matchedSales);
+    for (const row of report.visits){
+      const key = JSON.stringify([row.loteId,String(row.eventId),row.type,row.at]);
+      if (visitsSeen.has(key)) continue;
+      visitsSeen.add(key);
+      visits.push([batchCodeExcelText(loteTraceCodePOS(graph,row.loteId)),row.eventName,row.type,row.at || 'Sin fecha registrada']);
+    }
+    report.warnings.forEach(warning=>warnings.add(warning));
+  }
+  for (const edge of graph.edges){
+    const name = eventNames.get(String(edge.eventId)) || graph.records.get(edge.childId)?.sourceEventName || String(edge.eventId || 'Sin evento registrado');
+    const products = edge.products.length ? edge.products : [{}];
+    for (const item of products) transfers.push([batchCodeExcelText(loteTraceCodePOS(graph,edge.parentId)),batchCodeExcelText(loteTraceCodePOS(graph,edge.childId)),name,
+      edge.at || 'Sin fecha registrada',item.nombreSnapshot || item.Letra || item.productId || '',item.productId || '',item.cantidad ?? item.unidades ?? item.qty ?? '',item.costoUnitario ?? '',item.costoTotal ?? '']);
+  }
+  // Cada venta aparece únicamente bajo el lote efectivamente vendido.
+  for (const row of matchedSales.rows){
+    if (!graph.records.has(row.loteId)) continue;
+    sales.push([String(row.saleId),row.date,row.eventName || eventNames.get(String(row.eventId)) || String(row.eventId || ''),
+      batchCodeExcelText(loteTraceCodePOS(graph,row.loteId)),row.productName,String(row.productId),row.qty < 0 ? 'Devolución' : row.courtesy ? 'Cortesía' : 'Venta',row.qty]);
+  }
+  const notes = [['Información'],['Las cantidades de venta corresponden al lote vendido; no se repiten bajo sus orígenes.'],
+    ...[...warnings].map(warning=>[warning])];
+  return [{name:'Transferencias',rows:transfers},{name:'Eventos',rows:visits},{name:'Ventas por lote',rows:sales},{name:'Avisos trazabilidad',rows:notes}];
+}
+
+async function appendLoteTraceDetailPOS(lote){
+  const dialog = $('lote-detail-dialog'), body = $('lote-detail-body');
+  if (!dialog || !body) return;
+  const sequence = ++loteTraceDetailSequencePOS;
+  const section = document.createElement('section'); section.className='lote-detail-section'; section.dataset.loteTrace='';
+  const loading = document.createElement('p'); loading.textContent='Consultando recorrido y ventas…';section.appendChild(loading);body.insertBefore(section,body.children[1] || null);
+  const exportButton = $('lote-detail-export'); if (exportButton) exportButton.disabled=true;
+  let data;
+  try { data = await readLoteTracePOSData(); }
+  catch(error){ data={available:false,sales:[],events:[],error:error.message}; }
+  if (sequence !== loteTraceDetailSequencePOS || !dialog.open) return;
+  try{
+    const graph = buildLoteTraceGraphPOS(getLotesForExcelExport(loadLotes(),loadArchivedLotes()).map(entry=>entry.lote));
+    if (!graph.records.has(loteTraceIdPOS(lote))) graph.records.set(loteTraceIdPOS(lote),lote);
+    const report = buildLoteTraceReportPOS(lote,graph,data);
+    section.replaceChildren();
+    for (const line of report.lines){
+      const node = document.createElement(line.endsWith(':') ? 'h4' : 'p'); node.textContent=line; section.appendChild(node);
+    }
+  }catch(error){
+    section.replaceChildren();
+    const message = document.createElement('p');message.textContent='No se pudo completar el recorrido. Vuelve a consultar el detalle.';section.appendChild(message);
+    console.warn('Consulta de trazabilidad de Lotes',error);
+  }finally{
+    if (exportButton) exportButton.disabled=false;
+  }
+}
+
 function showLoteDetails(lote) {
   const lines = [];
   const st = effectiveLoteStatus(lote);
@@ -2067,8 +2420,8 @@ function showLoteDetails(lote) {
   if (srcEv) lines.push(`Evento origen: ${srcEv}`);
 
   lines.push("");
-  lines.push(`Fecha de elaboración: ${formatDate(lote.fecha)}`);
-  lines.push(`Fecha de caducidad: ${formatDate(lote.caducidad)}`);
+  lines.push(`Fecha de elaboración: ${formatDate(lote.fecha) || 'Sin fecha registrada'}`);
+  lines.push(`Fecha de caducidad: ${formatDate(lote.caducidad) || 'Sin fecha registrada'}`);
   lines.push("");
   lines.push("Volúmenes (ml):");
   lines.push(`  Total: ${lote.volTotal || "0"}`);
@@ -2097,6 +2450,7 @@ function showLoteDetails(lote) {
     lines.push(lote.notas);
   }
   openLoteDetailModal('Detalle de lote', lines);
+  appendLoteTraceDetailPOS(lote);
 }
 
 function clearForm() {
@@ -2317,16 +2671,7 @@ function buildLoteRow(lote){
         childChip.textContent = String(lote.loteType || '').trim().toUpperCase() === 'SOBRANTE' ? 'SOBRANTE' : 'HIJO';
         line.appendChild(childChip);
 
-        const pid = (lote.parentLotId || '').toString().trim();
-        if (pid){
-          const p = listView.byId.get(pid) || null;
-          const pcode = p ? (p.codigo || p.name || p.nombre || pid).toString() : pid;
-          const parentChip = document.createElement('span');
-          parentChip.className = 'chip chip--parent';
-          parentChip.textContent = 'De: ' + pcode;
-          parentChip.title = 'De: ' + pcode;
-          line.appendChild(parentChip);
-        }
+        appendLoteOriginChipPOS(line,lote);
       }
 
       if (st === "EN_EVENTO" || st === "CERRADO") {
@@ -2495,16 +2840,7 @@ function buildLoteCard(lote){
     childChip.textContent = String(lote.loteType || '').trim().toUpperCase() === 'SOBRANTE' ? 'SOBRANTE' : 'HIJO';
     line.appendChild(childChip);
 
-    const pid = (lote.parentLotId || '').toString().trim();
-    if (pid){
-      const p = listView.byId.get(pid) || null;
-      const pcode = p ? (p.codigo || p.name || p.nombre || pid).toString() : pid;
-      const parentChip = document.createElement('span');
-      parentChip.className = 'chip chip--parent';
-      parentChip.textContent = 'De: ' + pcode;
-      parentChip.title = 'De: ' + pcode;
-      line.appendChild(parentChip);
-    }
+    appendLoteOriginChipPOS(line,lote);
   }
 
   if (st === 'EN_EVENTO' || st === 'CERRADO'){
@@ -2659,6 +2995,7 @@ function refreshListCacheIfNeeded(force){
 
   // Índice de búsqueda simple (lowercase) para filtrar rápido
   const idx = new Map();
+  const traceGraph = buildLoteTraceGraphPOS(getLotesForExcelExport(sorted,loadArchivedLotes()).map(entry=>entry.lote));
   for (const l of sorted){
     const id = stableLoteRecordId(l);
     const dynamicSearch = getLoteProducedItems(l, { useRemaining: false })
@@ -2670,7 +3007,7 @@ function refreshListCacheIfNeeded(force){
       ...batchCodeSearchTerms(visibleCode), visibleCode, batchCodeIdentityKey(visibleCode), l?.codigo, l?.batchCode,
       l?.loteId, l?.id, l?.operationId, l?.productionOperationId,
       l?.fecha, l?.caducidad, l?.assignedEventName, l?.status, l?.loteType, l?.parentLotId,
-      dynamicSearch
+      dynamicSearch, loteTraceSearchPOS(l,traceGraph)
     ].filter(Boolean).join(' ').toLowerCase();
     idx.set(id, s);
   }
@@ -2834,7 +3171,7 @@ function getLotesForExcelExport(current, archived){
   return rows.sort((a,b) => compareLotesNewestFirst(a.lote, b.lote));
 }
 
-function exportToCSV() {
+async function exportToCSV() {
   if (isExporting) return;
 
   const lotes = getLotesForExcelExport(loadLotes(), loadArchivedLotes());
@@ -2894,6 +3231,17 @@ function exportToCSV() {
     ws['!autofilter'] = { ref:ws['!ref'] };
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Lotes");
+    let traceData;
+    try { traceData = await readLoteTracePOSData(); }
+    catch(error){ traceData = {available:false,sales:[],events:[],error:error.message}; }
+    const graph = buildLoteTraceGraphPOS(lotes.map(entry=>entry.lote));
+    const sheets = buildLoteTraceExportSheetsPOS(graph,traceData);
+    for (const sheet of sheets){
+      const extra = XLSX.utils.aoa_to_sheet(sheet.rows);
+      extra['!cols'] = sheet.rows[0].map(()=>({wch:28}));
+      extra['!autofilter'] = {ref:extra['!ref']};
+      XLSX.utils.book_append_sheet(wb,extra,sheet.name);
+    }
 
     const timestamp = new Date().toISOString().slice(0, 10);
     const filename = `arcano33_lotes_${timestamp}.xlsx`;
@@ -2935,6 +3283,8 @@ function openLoteDetailModal(title, lines){
   const dialog = $('lote-detail-dialog');
   const body = $('lote-detail-body');
   if (!dialog || !body) return;
+  ++loteTraceDetailSequencePOS;
+  const exportButton = $('lote-detail-export'); if (exportButton) exportButton.disabled=false;
   loteDetailPreviousFocus = document.activeElement;
   $('lote-detail-title').textContent = title;
   $('lote-detail-export-status').textContent = '';
@@ -3164,6 +3514,7 @@ function showArchivedDetails(arch){
   }
 
   openLoteDetailModal('Detalle de lote archivado', lines);
+  appendLoteTraceDetailPOS(arch);
 }
 
 function renderHistoryModal(){
@@ -3178,11 +3529,13 @@ function renderHistoryModal(){
   const sorted = sold
     ? loadLotes().filter((lote) => getLoteDisplayStatus(lote) === 'VENDIDO').sort(compareLotesNewestFirst)
     : loadArchivedLotes().sort((a,b) => archiveSortTs(b) - archiveSortTs(a));
+  const traceGraph = buildLoteTraceGraphPOS(getLotesForExcelExport(loadLotes(),loadArchivedLotes()).map(entry=>entry.lote));
   const filtered = q ? sorted.filter((r) => {
     const haystack = [
       ...batchCodeSearchTerms(r.codigo || r.batchCode || ''), r.codigo, r.batchCode, r.fecha, r.caducidad, r.assignedEventName,
       sold ? 'VENDIDO' : r.statusAtDelete, r.semaforoAtDelete, r.estadoAutomaticoAtDelete,
-      formatLoteProductSummary(r, { includeLegacy: true, useRemaining: false })
+      formatLoteProductSummary(r, { includeLegacy: true, useRemaining: false }),
+      loteTraceSearchPOS(r,traceGraph)
     ].filter(Boolean).join(' ').toLowerCase();
     return haystack.includes(q);
   }) : sorted;

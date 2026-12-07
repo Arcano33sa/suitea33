@@ -93,7 +93,7 @@ assert(lotes.includes("if (st === 'EN_EVENTO' && sem !== 'VENDIDO')"), 'Tarjeta 
 assert(lotes.includes('estadoDisponibilidad'), 'Contrato Lotes/POS no expone estado automático compatible');
 assert(!extractFunction(lotes, 'getTransferredToChildrenA33').includes('loadLotes()'), 'Lectura padre/hijo conserva recursión durante normalización');
 assert(pos.includes("availabilityState: 'PARCIAL'"), 'Asignación inicial no prepara estado PARCIAL');
-assert(pos.includes("parent.availabilityState = 'CERRADO'"), 'Padre transferido a hijo no conserva CERRADO');
+assert(pos.includes("parent.availabilityState = remains ? 'PARCIAL' : 'CERRADO'"), 'Padre transferido no conserva el estado según su saldo');
 assert(pos.includes("availabilityState: 'DISPONIBLE'"), 'Reverso/hijo no restauran DISPONIBLE');
 
 console.log('OK — 19/19: estados automáticos, verde VENDIDO, consistencia, persistencia JSON, responsive y PWA.');
