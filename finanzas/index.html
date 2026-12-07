@@ -1307,11 +1307,12 @@
   </div>
   <div class="fin-table-wrapper cobrar-table-wrap">
     <table class="fin-table cobrar-summary-table" aria-label="Cuentas por cobrar pendientes">
-      <thead><tr><th>Cliente</th><th>Conceptos pendientes</th><th class="num">Monto pendiente</th><th>Fecha más próxima</th><th>Estado</th><th class="fin-actions-cell">Acciones</th></tr></thead>
+      <thead><tr><th>Cliente</th><th>Conceptos pendientes</th><th class="num">Monto pendiente</th><th>Fecha de referencia</th><th>Estado</th><th class="fin-actions-cell">Acciones</th></tr></thead>
       <tbody id="cobrar-tbody"></tbody>
     </table>
   </div>
-  <p class="fin-help">Cada fila consolida todas las partidas pendientes. Use <strong>Cobrar</strong> para seleccionar únicamente las que fueron pagadas.</p>
+  <p class="fin-help">Cada cliente reúne partidas manuales y ventas al crédito del POS, incluidos eventos cerrados. La fecha de referencia es la más antigua entre las fechas de venta POS y las fechas de las partidas manuales. Los créditos POS se consultan sin duplicar deudas; registre sus abonos en POS → Ventas Crédito. Use <strong>Cobrar</strong> para las partidas manuales.</p>
+  <p id="cobrar-pos-status" class="fin-help" role="status" aria-live="polite"></p>
   <section id="cobrar-editor" class="cobrar-editor hidden" aria-label="Editor de cuenta por cobrar">
     <header class="fin-section-header fin-section-header--sub cobrar-editor-head">
       <div><h3 id="cobrar-editor-title">Nueva cuenta por cobrar</h3><p id="cobrar-editor-help">Seleccione un cliente del catálogo o escriba un nombre manual.</p></div>

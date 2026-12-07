@@ -6562,12 +6562,148 @@ function cobrarGroups() {
   }).sort((a, b) => a.customerName.localeCompare(b.customerName, 'es-NI', { sensitivity: 'base' }));
 }
 
+let cobrarPosItems = [];
+let cobrarLoadToken = 0;
+function cobrarPosNumber(value) { const n = Number(value); return Number.isFinite(n) ? n : 0; }
+
+function normalizePaymentMethodCobrarPOS(value){
+  const key = cobrarText(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (key === 'credito' || key === 'credito cliente' || key === 'cliente credito' || key === 'fiado') return 'credito';
+  if (key === 'efectivo' || key === 'cash') return 'efectivo';
+  if (key === 'transferencia') return 'transferencia';
+  if (key === 'tarjeta') return 'tarjeta';
+  return key;
+}
+
+function isReversedCreditMovementCobrarPOS(movement){
+  const row = movement && typeof movement === 'object' ? movement : {};
+  const status = cobrarText(row.status ?? row.estado ?? row.movementStatus).toUpperCase();
+  return !!(row.reversedAt || row.revertedAt || row.voidedAt || row.isReversed || row.reversed || row.voided ||
+    ['REVERSED','REVERTED','VOID','ANULADO','ANULADA'].includes(status));
+}
+
+function isCollectibleCreditSaleCobrarPOS(sale){
+  const row = sale && typeof sale === 'object' ? sale : {};
+  if (!row || row.id == null) return false;
+  if (row.courtesy || row.isReturn || row.deletedAt || row.voidedAt || row.annulledAt || row.cancelledAt || row.canceledAt || row.revertedAt || row.reversedAt) return false;
+  if (row.isDeleted || row.deleted || row.isVoid || row.voided || row.isCancelled || row.cancelled || row.canceled || row.isReverted || row.reverted || row.reversed) return false;
+  const status = cobrarText(row.status ?? row.estado ?? row.saleStatus ?? row.state).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return !new Set(['ANULADA','ANULADO','VOID','VOIDED','CANCELADA','CANCELADO','CANCELLED','CANCELED','REVERTIDA','REVERTIDO','REVERSED','REVERTED','ELIMINADA','ELIMINADO','DELETED']).has(status);
+}
+
+function isCreditCollectionMovementCobrarPOS(movement){
+  const row = movement && typeof movement === 'object' ? movement : {};
+  const type = cobrarText(row.movementType ?? row.tipoMovimiento ?? row.cashMovementType).toUpperCase();
+  return type === 'CREDIT_COLLECTION' || row.creditSaleId != null || row.ventaCreditoId != null;
+}
+
+function creditPaymentIdentityCobrarPOS(record){
+  const row = record && typeof record === 'object' ? record : {};
+  const paymentId = cobrarText(row.creditPaymentId ?? row.paymentId ?? row.idPagoCredito);
+  if (paymentId) return `payment:${paymentId}`;
+  const movementId = cobrarText(row.movementId ?? row.cashMovementId ?? row.id);
+  if (movementId) return `movement:${movementId}`;
+  const saleId = cobrarText(row.creditSaleId ?? row.ventaCreditoId ?? row.saleId);
+  const ts = cobrarPosNumber(row.ts ?? row.collectionTs ?? row.createdAt);
+  const amount = Math.round(cobrarPosNumber(row.amount ?? row.monto) * 100) / 100;
+  return `fallback:${saleId}:${ts}:${amount}`;
+}
+
+function creditOriginalAmountCobrarPOS(sale){
+  const row = sale && typeof sale === 'object' ? sale : {};
+  const explicit = Number(row.creditOriginalAmount ?? row.montoCreditoOriginal);
+  if (Number.isFinite(explicit) && explicit > 0) return Math.round(Math.abs(explicit) * 100) / 100;
+  const total = Number(row.total ?? row.amount ?? row.monto);
+  return Number.isFinite(total) ? Math.round(Math.abs(total) * 100) / 100 : 0;
+}
+
+function creditStoredPaidCobrarPOS(sale){
+  const row = sale && typeof sale === 'object' ? sale : {};
+  let paid = 0;
+  [row.creditPaidAmount, row.montoCreditoPagado, row.paidAmount, row.amountPaid].forEach((value)=>{
+    const n = Number(value);
+    if (Number.isFinite(n) && n > paid) paid = n;
+  });
+  const seen = new Set();
+  const paymentTotal = (Array.isArray(row.creditPayments) ? row.creditPayments : []).reduce((sum, payment)=>{
+    if (!payment || isReversedCreditMovementCobrarPOS(payment)) return sum;
+    const identity = creditPaymentIdentityCobrarPOS(payment);
+    if (seen.has(identity)) return sum;
+    seen.add(identity);
+    const amount = Number(payment.amount ?? payment.monto);
+    return sum + (Number.isFinite(amount) && amount > 0 ? amount : 0);
+  }, 0);
+  return Math.round(Math.max(paid, paymentTotal) * 100) / 100;
+}
+
+function creditPaidMapFromCashCobrarPOS(cashRows){
+  const totals = new Map();
+  const seen = new Set();
+  (Array.isArray(cashRows) ? cashRows : []).forEach((cashDay)=>{
+    (cashDay && Array.isArray(cashDay.movements) ? cashDay.movements : []).forEach((movement)=>{
+      if (!isCreditCollectionMovementCobrarPOS(movement) || isReversedCreditMovementCobrarPOS(movement)) return;
+      const saleId = cobrarText(movement.creditSaleId ?? movement.ventaCreditoId);
+      if (!saleId) return;
+      const identity = `${saleId}|${creditPaymentIdentityCobrarPOS(movement)}`;
+      if (seen.has(identity)) return;
+      seen.add(identity);
+      const amount = Number(movement.amount ?? movement.monto);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      totals.set(saleId, Math.round((cobrarPosNumber(totals.get(saleId)) + amount) * 100) / 100);
+    });
+  });
+  return totals;
+}
+
+// Read all events, including closed ones. Never persist derived POS debts in Finanzas.
+async function cobrarReadPOS() {
+  const connection = await finOpenPosDashboardReadonly();
+  if (!connection) return [];
+  try {
+    if (!connection.objectStoreNames.contains('sales')) throw new Error('No se encontró el registro de ventas POS.');
+    const [sales, cash, events] = await Promise.all(['sales', 'cashV2', 'events'].map(name =>
+      connection.objectStoreNames.contains(name) ? finReadDashboardRows(connection, name) : Promise.resolve([])));
+    const paidMap = creditPaidMapFromCashCobrarPOS(cash);
+    const eventNames = new Map(events.map(event => [String(event.id), event.name]));
+    return sales.filter(sale => sale && normalizePaymentMethodCobrarPOS(sale.payment ?? sale.paymentMethod ?? sale.metodoPago) === 'credito'
+      && isCollectibleCreditSaleCobrarPOS(sale)).map(sale => {
+      const original = creditOriginalAmountCobrarPOS(sale);
+      const paid = Math.max(creditStoredPaidCobrarPOS(sale), cobrarPosNumber(paidMap.get(String(sale.id))));
+      return { id: sale.id, customerName: cobrarText(sale.customerName || sale.customer || sale.clienteNombre || sale.cliente) || 'Cliente sin nombre',
+        reference: `Venta #${sale.seqId ?? sale.id}`, event: eventNames.get(String(sale.eventId ?? sale.eventoId)) || sale.eventName || sale.eventoNombre || 'Evento sin nombre',
+        description: sale.productNameSnapshot || sale.productName || sale.productSnapshot?.name || 'Venta',
+        date: cobrarText(sale.date || sale.fecha).slice(0, 10), original, paid,
+        balance: Math.round(Math.max(0, original - paid) * 100) / 100 };
+    }).filter(item => item.balance > 0.009);
+  } finally { connection.close(); }
+}
+
+function cobrarDisplayGroups() {
+  const map = new Map();
+  const ensure = name => {
+    const key = cobrarKey(name);
+    if (!map.has(key)) map.set(key, { customerName: name, manual: [], pos: [], total: 0, count: 0, dates: [] });
+    return map.get(key);
+  };
+  for (const manual of cobrarGroups()) {
+    const group = ensure(manual.customerName);
+    group.manual.push(manual); group.total += manual.total; group.count += manual.items.length;
+    if (manual.nextDate) group.dates.push(manual.nextDate);
+  }
+  for (const item of cobrarPosItems) {
+    const group = ensure(item.customerName);
+    group.pos.push(item); group.total += item.balance; group.count++;
+    if (item.date) group.dates.push(item.date);
+  }
+  return [...map.values()].sort((a,b) => a.customerName.localeCompare(b.customerName, 'es-NI', { sensitivity: 'base' }));
+}
+
 function cobrarRender() {
   const tbody = document.getElementById('cobrar-tbody');
   if (!tbody) return;
   const query = cobrarKey(document.getElementById('cobrar-search')?.value || '');
-  const groups = cobrarGroups().filter(group => !query || cobrarKey(group.customerName).includes(query));
-  const parts = groups.reduce((n, group) => n + group.items.length, 0);
+  const groups = cobrarDisplayGroups().filter(group => !query || cobrarKey(group.customerName).includes(query));
+  const parts = groups.reduce((n, group) => n + group.count, 0);
   const count = document.getElementById('cobrar-count');
   if (count) count.textContent = `${groups.length} cliente${groups.length === 1 ? '' : 's'} · ${parts} partida${parts === 1 ? '' : 's'}`;
   if (!groups.length) {
@@ -6575,13 +6711,21 @@ function cobrarRender() {
     return;
   }
   tbody.innerHTML = groups.map(group => `<tr>
-    <td><strong>${cobrarEscape(group.customerName)}</strong></td><td>${group.items.length} partida${group.items.length === 1 ? '' : 's'}</td>
-    <td class="num"><strong>${cobrarEscape(cobrarMoney(group.total))}</strong></td><td>${cobrarEscape(group.nextDate || '—')}</td>
-    <td><span class="cobrar-status-chip">Pendiente</span></td><td class="fin-actions-cell cobrar-row-actions">
-      <button type="button" class="cobrar-icon-btn cobrar-view" data-key="${cobrarEscape(group.key)}">◉ Ver</button>
-      <button type="button" class="cobrar-icon-btn cobrar-icon-edit cobrar-edit" data-key="${cobrarEscape(group.key)}">✎ Editar</button>
-      <button type="button" class="cobrar-icon-btn cobrar-icon-pay cobrar-collect" data-key="${cobrarEscape(group.key)}">$ Cobrar</button>
-    </td></tr>`).join('');
+    <td><strong>${cobrarEscape(group.customerName)}</strong></td><td>${group.count} partidas · ${group.pos.length ? 'POS' : ''}${group.pos.length && group.manual.length ? ' / ' : ''}${group.manual.length ? 'Manual' : ''}</td>
+    <td class="num"><strong>${cobrarEscape(cobrarMoney(group.total))}</strong></td><td>${cobrarEscape(group.dates.sort()[0] || '—')}</td>
+    <td><span class="cobrar-status-chip">Pendiente</span></td><td>
+      ${group.manual.map(manual => `<div class="cobrar-row-actions"><span>Manual</span>
+        <button type="button" class="cobrar-icon-btn cobrar-view" data-key="${cobrarEscape(manual.key)}">◉ Ver</button>
+        <button type="button" class="cobrar-icon-btn cobrar-edit" data-key="${cobrarEscape(manual.key)}">✎ Editar</button>
+        <button type="button" class="cobrar-icon-btn cobrar-collect" data-key="${cobrarEscape(manual.key)}">$ Cobrar</button></div>`).join('')}
+      ${group.pos.length ? '<a class="btn-link" href="../pos/index.html?tab=venta#credit-sales-panel" target="_blank" rel="noopener">Cobrar en POS ↗</a>' : ''}
+    </td></tr>${group.pos.length ? `<tr><td colspan="6"><details><summary>Ver ${group.pos.length} ventas al crédito del POS</summary>
+      <div class="fin-table-wrapper"><table class="fin-table" aria-label="Créditos POS de ${cobrarEscape(group.customerName)}">
+      <thead><tr><th>Origen / Venta</th><th>Evento</th><th>Fecha de venta</th><th class="num">Original</th><th class="num">Abonos</th><th class="num">Saldo</th></tr></thead>
+      <tbody>${group.pos.map(item => `<tr><td>POS · ${cobrarEscape(item.reference)} · ${cobrarEscape(item.description)}</td><td>${cobrarEscape(item.event)}</td>
+      <td>${cobrarEscape(item.date || '—')}</td><td class="num">${cobrarEscape(cobrarMoney(item.original))}</td>
+      <td class="num">${cobrarEscape(cobrarMoney(item.paid))}</td><td class="num">${cobrarEscape(cobrarMoney(item.balance))}</td></tr>`).join('')}</tbody>
+      </table></div></details></td></tr>` : ''}`).join('');
 }
 
 function cobrarRenderHistory() {
@@ -6599,8 +6743,17 @@ function cobrarRenderHistory() {
 }
 
 async function cobrarLoad() {
+  const token = ++cobrarLoadToken;
   cobrarReadCustomers();
-  cobrarItems = (await finGetAll('receivableItems')).filter(item => item && (item.status === 'PENDING' || item.status === 'PAID'));
+  const [manual, pos] = await Promise.all([
+    finGetAll('receivableItems'),
+    cobrarReadPOS().then(items => ({ items, ok: true })).catch(error => { console.warn('Cobrar: lectura POS fallida', error); return { items: [], ok: false }; })
+  ]);
+  if (token !== cobrarLoadToken) return;
+  cobrarItems = manual.filter(item => item && (item.status === 'PENDING' || item.status === 'PAID'));
+  cobrarPosItems = pos.items;
+  const status = document.getElementById('cobrar-pos-status');
+  if (status) status.textContent = pos.ok ? 'Créditos POS consultados. Para registrar abonos, abra POS → Ventas Crédito.' : 'No se pudieron consultar los créditos POS. El listado está incompleto; pulse Actualizar para reintentar.';
   cobrarRender();
   cobrarRenderHistory();
 }
@@ -6695,7 +6848,11 @@ function setupCobrarUI() {
     if (edit) cobrarOpenEditor(edit.dataset.key, 'edit');
     if (collect) cobrarOpenEditor(collect.dataset.key, 'collect');
   });
-  window.addEventListener('storage', event => { if (event?.key === COBRAR_CUSTOMERS_KEY) cobrarReadCustomers(); });
+  window.addEventListener('storage', event => {
+    if (event?.key === COBRAR_CUSTOMERS_KEY) cobrarReadCustomers();
+    if (event?.key === 'a33_pos_credit_update_pulse') cobrarLoad().catch(console.error);
+  });
+  window.addEventListener('focus', () => { if (finDB) cobrarLoad().catch(console.error); });
 }
 
 /* ---------- Pagar · obligaciones agrupadas por proveedor/beneficiario ---------- */
