@@ -31,6 +31,21 @@ header.brandbar{position:sticky;top:0;background:#121212;border-bottom:1px solid
 label{font-size:13px;color:var(--muted);display:block;margin:8px 0 6px}
 input,select,button,textarea{width:100%;padding:12px;border-radius:12px;border:1px solid #333;background:#141414;color:#f0f0f0;font-size:16px;line-height:1.2}
 
+/* Cabecera POS: aislar los botones del ancho de los formularios. */
+.a33-header[data-a33-module="pos"]{flex-wrap:wrap}
+.a33-header[data-a33-module="pos"] button{width:auto;flex:0 0 auto;white-space:nowrap}
+.a33-header[data-a33-module="pos"] .a33-right:not(:has(> *)){display:none}
+.a33-header[data-a33-module="pos"] .a33-module-controls{flex:0 1 auto;min-width:0;max-width:100%}
+.a33-header[data-a33-module="pos"] [data-a33-cuenta-slot]{min-width:0;max-width:100%}
+.a33-header[data-a33-module="pos"] .a33-cuenta-chip{display:flex;min-width:0}
+.a33-header[data-a33-module="pos"] .a33-cuenta-chip > span{min-width:0}
+.a33-header[data-a33-module="pos"] .a33-cuenta-chip strong{display:block;white-space:normal;overflow-wrap:anywhere}
+@media (max-width:700px){
+  .a33-header[data-a33-module="pos"] .a33-module-controls{display:contents}
+  .a33-header[data-a33-module="pos"] [data-a33-cuenta-slot]{order:3;flex:1 0 100%}
+  .a33-header[data-a33-module="pos"] .a33-cuenta-chip{justify-content:center}
+}
+
 /* Validación visual (bordes) */
 .a33-invalid{border-color:#7b1818 !important;box-shadow:0 0 0 2px rgba(123,24,24,.18)}
 
