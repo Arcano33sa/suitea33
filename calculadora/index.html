@@ -536,7 +536,8 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
     .a33-checklist-action-cell { text-align: center; }
     .a33-checklist-items-table td:nth-child(2) { text-align: left; }
     .a33-checklist-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
-    .a33-checklist-use {
+    .a33-checklist-row-actions { display: flex; flex-wrap: nowrap; justify-content: center; gap: 0.5rem; }
+    .a33-checklist-use, .a33-checklist-delete {
       min-width: 76px;
       min-height: 42px;
       margin: 0;
@@ -847,7 +848,9 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
     .calc-main-body .a33-checklist-meta .badge { border-radius: 10px; }
     .calc-main-body .a33-checklist-history-disclosure > summary::after { content: " +"; margin-left: auto; color: var(--a33-gold); }
     .calc-main-body .a33-checklist-history-disclosure[open] > summary::after { content: " −"; }
-    html body.calc-main-body .a33-checklist-use, html body.calc-main-body .a33-checklist-done { background: var(--a33-red); color: #fff8ea; border-color: var(--a33-red); }
+    html body.calc-main-body .a33-checklist-delete, html body.calc-main-body .a33-checklist-done { background: var(--a33-red); color: #fff8ea; border-color: var(--a33-red); }
+    html body.calc-main-body .a33-checklist-use { background: var(--a33-gold); color: #17130b; border-color: var(--a33-gold); }
+    .a33-checklist-delete:focus-visible { outline: 3px solid var(--a33-gold); outline-offset: 3px; }
     @media (min-width: 1100px) { .calc-main-body .a33-ipad-grid { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); } }
     @media (max-width: 600px) {
       html body.calc-main-body { padding: 0.5rem; }
@@ -3267,6 +3270,16 @@ function a33WireNumericInput(el, mode) {
       return ml > 0 ? formatLitros(ml) : "—";
     }
 
+    function a33ChecklistIsEligible(lote) {
+      if (!lote || typeof lote !== "object") return false;
+      const type = String(lote.loteType || "").trim().toUpperCase();
+      return !String(lote.parentLotId || "").trim()
+        && !(Array.isArray(lote.parentLotIds) && lote.parentLotIds.length)
+        && !["SOBRANTE", "TRANSFERENCIA"].includes(type)
+        && !lote.transferenciaLote
+        && !(lote.checklistProduccion && lote.checklistProduccion.eliminado === true);
+    }
+
     function a33ReadChecklistLots() {
       try {
         const lots = (window.A33Storage && typeof A33Storage.sharedGet === "function")
@@ -3282,7 +3295,7 @@ function a33WireNumericInput(el, mode) {
               return raw ? JSON.parse(raw) : [];
             })();
         return (Array.isArray(lots) ? lots : []).concat(Array.isArray(standalone) ? standalone : [])
-          .filter((lote) => lote && typeof lote === "object")
+          .filter(a33ChecklistIsEligible)
           .slice()
           .sort(a33ChecklistCompareLots);
       } catch (_) {
@@ -3293,6 +3306,7 @@ function a33WireNumericInput(el, mode) {
     function a33WriteChecklistState(identity, state, options) {
       const opts = options && typeof options === "object" ? options : {};
       const closing = opts.close === true;
+      const removing = opts.remove === true;
       const changedKey = String(opts.changedKey || "").trim();
       const hasChangedKey = A33_CHECKLIST_INGREDIENTS.some((item) => item.key === changedKey);
       const target = String(identity || "").trim();
@@ -3304,6 +3318,12 @@ function a33WireNumericInput(el, mode) {
         : A33_CHECKLIST_STORAGE_KEY;
 
       const prepareLot = (currentLot) => {
+        if (removing) {
+          if (a33ChecklistIsClosed(currentLot)) return { ok:false, message:"Este checklist ya está cerrado y es solo de consulta." };
+          return { ok:true, lote:{ ...currentLot, checklistProduccion:{
+            ...(currentLot.checklistProduccion || {}), eliminado:true, eliminadoAt:new Date().toISOString()
+          } } };
+        }
         if (closing && a33ChecklistIsClosed(currentLot)) return { ok:true, alreadyClosed:true, lote:currentLot };
         const currentState = a33ChecklistState(currentLot);
         const requestedState = hasChangedKey
@@ -3328,7 +3348,7 @@ function a33WireNumericInput(el, mode) {
             const nextLot = prepared.lote;
             list[index] = nextLot;
             const write = A33Storage.sharedReplaceExact(storageKey, list, {
-              source:closing ? "calculadora-checklist-cierre" : "calculadora-checklist",
+              source:removing ? "calculadora-checklist-eliminar" : (closing ? "calculadora-checklist-cierre" : "calculadora-checklist"),
               baseRev:read.meta && typeof read.meta.rev === "number" ? read.meta.rev : null
             });
             if (write && write.ok !== false) {
@@ -3489,7 +3509,20 @@ function a33WireNumericInput(el, mode) {
         button.dataset.checklistIdentity = identity;
         button.dataset.checklistMode = isHistory ? "history" : "pending";
         button.setAttribute("aria-label", actionLabel + " " + (a33IsStandaloneProduction(lote) ? "producción " : "lote ") + a33ChecklistLotCode(lote));
-        actionTd.appendChild(button);
+        const actions = document.createElement("div");
+        actions.className = "a33-checklist-row-actions";
+        actions.appendChild(button);
+        if (!isHistory) {
+          const removeButton = document.createElement("button");
+          removeButton.type = "button";
+          removeButton.className = "a33-checklist-delete";
+          removeButton.textContent = "Eliminar";
+          removeButton.dataset.checklistIdentity = identity;
+          removeButton.dataset.checklistAction = "delete";
+          removeButton.setAttribute("aria-label", "Eliminar solo del Checklist: " + a33ChecklistLotCode(lote));
+          actions.appendChild(removeButton);
+        }
+        actionTd.appendChild(actions);
         tr.append(dateTd, lotTd, productsTd, volumeTd, actionTd);
         tbody.appendChild(tr);
       });
@@ -3755,6 +3788,18 @@ function registerCalculadoraServiceWorker() {
           if (index < 0) {
             a33RenderChecklistHistory({ preserveSelection:false });
             a33SetChecklistStatus("El lote seleccionado ya no está disponible.", "error");
+            return;
+          }
+          if (button.dataset.checklistAction === "delete") {
+            const lote = A33ChecklistLots[index];
+            if (!window.confirm("¿Eliminar esta preparación solo del Checklist?\n" + a33ChecklistLotCode(lote) + "\nSe conservarán el lote, inventario, costos e historial.")) return;
+            const result = a33WriteChecklistState(identity, null, { remove:true });
+            if (!result.ok) {
+              a33SetChecklistStatus(result.message || "No se pudo eliminar del Checklist.", "error");
+              return;
+            }
+            a33RenderChecklistHistory({ preserveSelection:true });
+            a33SetChecklistStatus("Preparación eliminada solo del Checklist.", "success");
             return;
           }
           const requestedHistory = button.dataset.checklistMode === "history";
