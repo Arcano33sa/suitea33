@@ -508,6 +508,84 @@ function addMissingLegacyFieldsToMap(map, lote){
   }
 }
 
+// E2: lectura de un lote con varias asignaciones. No migra ni guarda datos.
+function getLoteAssignmentsView(lote){
+  if (lote?.posAssignments == null) return null;
+  try{
+    if (!window.A33LotAssignments) throw new Error('No se pudo cargar el cálculo de asignaciones.');
+    const created = Array.isArray(lote.posAssignmentProduction) ? lote.posAssignmentProduction.map(row=>({...row,cantidad:row.qty,letra:row.Letra})) : getLoteCreatedItems(lote);
+    const result = window.A33LotAssignments.balance(lote, created.map(item => ({productId:item.productId, qty:item.cantidad})));
+    const metadata = new Map(created.map(item => [String(item.productId), item]));
+    for (const event of result.events){
+      for (const row of (lote.eventUsage?.[event.eventId]?.availabilityProducts || [])){
+        const key = String(row.productId || '').trim();
+        if (key && !metadata.has(key)) metadata.set(key, row);
+      }
+    }
+    const products = result.products.map(row => {
+      const meta = metadata.get(row.productId) || getCatalogProductById(row.productId) || {};
+      const letter = normalizeProductLetter(meta.Letra || meta.letra || meta.letter);
+      if (!letter) throw new Error('Hay productos pendientes de identificar.');
+      return {...meta, ...row, Letra:letter, letra:letter,
+        nombreSnapshot:meta.nombreSnapshot || meta.nombre || row.productId,
+        cantidad:row.remaining, cantidadProducida:row.produced,
+        cantidadDisponible:row.remaining, cantidadDisponibleExiste:!result.snapshotPending};
+    });
+    return {...result, products, pending:result.snapshotPending, error:''};
+  }catch(error){
+    return {products:[], events:[], pending:true, error:error.message};
+  }
+}
+
+function loteAssignmentEventNames(lote){
+  if (lote?.posAssignments == null) return String(lote?.assignedEventName || '').trim();
+  const entries = Array.isArray(lote.posAssignments.entries) ? lote.posAssignments.entries : [];
+  const names = new Map();
+  for (const entry of entries){
+    if (entry && !entry.reversed && entry.eventId != null) names.set(String(entry.eventId), String(entry.eventName || ('Evento #' + entry.eventId)));
+  }
+  return Array.from(names.values()).join(' · ');
+}
+
+function formatAssignmentQuantities(lote, quantities){
+  const view = getLoteAssignmentsView(lote);
+  const labels = new Map((view?.products || []).map(row => [row.productId, row.letra]));
+  return Object.entries(quantities).map(([key, value]) => `${value}${labels.get(key) || ' [' + key + ']'}`).join(' · ') || '0';
+}
+
+function appendLoteAssignmentChips(line, lote){
+  const view = getLoteAssignmentsView(lote);
+  if (!view) return;
+  const chip = (text, title) => {
+    const node = document.createElement('span');
+    node.className = 'chip chip--event';
+    node.textContent = text;
+    node.title = title || text;
+    line.appendChild(node);
+  };
+  for (const event of view.events){
+    chip('Evento: ' + (event.eventName || '#' + event.eventId),
+      'Cargado: ' + formatAssignmentQuantities(lote,event.assigned) + ' · Restante: ' + (event.snapshotPending ? 'pendiente' : formatAssignmentQuantities(lote,event.remaining)));
+  }
+  chip('Sin asignar: ' + (view.error ? 'pendiente' : formatAssignmentQuantities(lote, Object.fromEntries(view.products.map(row => [row.productId,row.unassigned])))));
+  if (view.pending) chip('Saldo pendiente', view.error || 'Falta sincronizar el consumo de los eventos.');
+}
+
+function appendLoteAssignmentDetail(lines, lote){
+  const view = getLoteAssignmentsView(lote);
+  if (!view) return;
+  lines.push('');
+  lines.push('Distribución del lote:');
+  if (view.error){ lines.push('  Saldo pendiente: ' + view.error); return; }
+  lines.push('  Sin asignar: ' + formatAssignmentQuantities(lote,Object.fromEntries(view.products.map(row => [row.productId,row.unassigned]))));
+  for (const event of view.events){
+    lines.push('  ' + (event.eventName || 'Evento #' + event.eventId));
+    lines.push('    Cargado: ' + formatAssignmentQuantities(lote,event.assigned));
+    lines.push('    Restante sin vender: ' + (event.snapshotPending ? 'pendiente de sincronizar' : formatAssignmentQuantities(lote,event.remaining)));
+  }
+  lines.push('  Cantidades restantes sin vender: ' + (view.pending ? 'pendiente de sincronizar' : formatAssignmentQuantities(lote,Object.fromEntries(view.products.map(row => [row.productId,row.remaining])))));
+}
+
 function getCanonicalRemainingByKey(lote){
   const info = getSnapshotRemainingInfo(lote);
   return info && info.hasLetter ? { ...info.remainingByLetter } : null;
@@ -516,6 +594,10 @@ function getCanonicalRemainingByKey(lote){
 function getCanonicalLoteItems(lote, options){
   const opts = options && typeof options === 'object' ? options : {};
   const useRemaining = opts.useRemaining === true;
+  if (useRemaining && lote?.posAssignments != null){
+    const view = getLoteAssignmentsView(lote);
+    return view.pending ? [] : view.products.map(item => ({...item, cantidad:item.remaining}));
+  }
   const map = new Map();
 
   // 1) Estructura dinámica válida, si existe.
@@ -637,6 +719,12 @@ function computeRemainingTotals(visibleLotes){
       totals[key] += normalizeQtyValue(item.cantidadDisponible);
     }
   }
+  if (visibleLotes.some(lote => lote?.posAssignments != null && getLoteAssignmentsView(lote).pending)){
+    for (const lote of visibleLotes){
+      for (const row of getLoteCreatedItems(lote)) totals[row.letra] = null;
+    }
+    Object.keys(totals).forEach(key => { totals[key] = null; });
+  }
   return totals;
 }
 
@@ -654,8 +742,8 @@ function createTotalChip(key, value, title){
   v.dataset.totalKey = key;
   const n = Number(value);
   const num = Number.isFinite(n) ? n : 0;
-  v.textContent = String(num);
-  v.classList.toggle('is-zero', num === 0);
+  v.textContent = value === null ? "Pendiente" : String(num);
+  v.classList.toggle('is-zero', value !== null && num === 0);
 
   chip.appendChild(k);
   chip.appendChild(v);
@@ -676,7 +764,7 @@ function updateTotalsBarUI(totals){
     if (!k) return;
     const product = getCatalogProductByLetter(k);
     const title = product ? `${product.nombre || k} · Letra ${k}` : `Letra ${k}`;
-    chips.appendChild(createTotalChip(k, data[k] || 0, title));
+    chips.appendChild(createTotalChip(k, data[k] === null ? null : (data[k] || 0), title));
   });
 }
 
@@ -809,6 +897,10 @@ function getTransferredToChildrenA33(lote){
 }
 
 function getLoteAvailabilityIndicatorItems(lote, includeLegacy){
+  if (lote?.posAssignments != null){
+    const view = getLoteAssignmentsView(lote);
+    return view.products.filter(item => includeLegacy || item.legacy !== true);
+  }
   const status = effectiveLoteStatus(lote);
   const remaining = getSnapshotRemainingInfo(lote);
   const baseItems = getLoteCreatedItems(lote).filter((item) => {
@@ -896,6 +988,7 @@ function getLoteAvailabilityIndicatorItems(lote, includeLegacy){
 
 function appendDynamicProductChips(parent, lote, includeLegacy){
   if (!parent) return;
+  if (lote?.posAssignments != null && getLoteAssignmentsView(lote).pending) return;
   const items = getLoteAvailabilityIndicatorItems(lote, includeLegacy);
   for (const item of items){
     const letter = item.letra;
@@ -903,8 +996,8 @@ function appendDynamicProductChips(parent, lote, includeLegacy){
     const produced = item.cantidadProducida;
     const chip = document.createElement('span');
     chip.className = 'chip chip--product-dynamic' + (available === 0 ? ' is-sold-out' : '');
-    chip.textContent = `${letter}: ${formatQtyForDisplay(available)}/${formatQtyForDisplay(produced)}`;
-    chip.title = `${String(item.nombre || letter)} · Disponible ${formatQtyForDisplay(available)} de ${formatQtyForDisplay(produced)}`;
+    chip.textContent = lote.posAssignments != null ? `${letter}: ${formatQtyForDisplay(available)} restantes` : `${letter}: ${formatQtyForDisplay(available)}/${formatQtyForDisplay(produced)}`;
+    chip.title = lote.posAssignments != null ? `${String(item.nombre || letter)} · Restante sin vender: ${formatQtyForDisplay(available)}` : `${String(item.nombre || letter)} · Disponible ${formatQtyForDisplay(available)} de ${formatQtyForDisplay(produced)}`;
     chip.setAttribute('aria-label', chip.title);
     parent.appendChild(chip);
   }
@@ -1442,6 +1535,8 @@ function nonEditableFingerprint(lote){
     assignedAt: lote.assignedAt || null,
     assignedCargaId: lote.assignedCargaId || null,
     assignmentHistory: lote.assignmentHistory || null,
+    posAssignments: lote.posAssignments || null,
+    posAssignmentProduction: lote.posAssignmentProduction || null,
     eventUsage: lote.eventUsage || null,
     availabilityState: lote.availabilityState || lote.estadoDisponibilidad || null,
     availabilityUpdatedAt: lote.availabilityUpdatedAt || null,
@@ -1460,6 +1555,8 @@ function nonEditableFingerprint(lote){
     inventarioRef: lote.inventarioRef || null,
     extraRefs: lote.refs || null,
   };
+  // El contrato múltiple se compara completo, sin depender de hashes externos.
+  if (lote.posAssignments != null) return JSON.stringify(pick);
   try{ return stableHash32(JSON.stringify(pick)); }catch(_){ return ''; }
 }
 
@@ -1600,6 +1697,8 @@ function buildArchiveSnapshot(lote, deletedAtIso){
     }
   }
 
+  if (lote?.posAssignments != null) eventUsageSnap = JSON.parse(JSON.stringify(lote.eventUsage || {}));
+
   const salidaPOS = buildLotePOSAvailabilityContract(lote);
   const disponibilidadPOS = salidaPOS.productos.length ? salidaPOS.productos.map((item) => ({ ...item })) : (Array.isArray(lote?.disponibilidadPOS) ? lote.disponibilidadPOS.map((item) => ({ ...item })) : []);
   const contratoPOS = salidaPOS.productos.length
@@ -1617,6 +1716,7 @@ function buildArchiveSnapshot(lote, deletedAtIso){
     transferenciaLote: lote?.transferenciaLote || null,
     transferenciasHijos: lote?.transferenciasHijos || null,
     assignmentHistory: lote?.assignmentHistory || null,
+    ...(lote?.posAssignments != null ? {posAssignments:JSON.parse(JSON.stringify(lote.posAssignments)), ...(lote.posAssignmentProduction ? {posAssignmentProduction:JSON.parse(JSON.stringify(lote.posAssignmentProduction))} : {})} : {}),
     assignedCargaId: lote?.assignedCargaId || null,
     loteId: lote?.loteId || lote?.id || '',
     codigo: canonicalBatchCode(lote?.codigo || lote?.batchCode || ''),
@@ -1672,6 +1772,12 @@ function normLoteStatus(status){
 }
 
 function effectiveLoteStatus(lote){
+  if (lote?.posAssignments != null){
+    if (normLoteStatus(lote.status) === 'CERRADO') return 'CERRADO';
+    const ledger = lote.posAssignments;
+    if (ledger.schema !== 1 || !Array.isArray(ledger.entries)) return 'EN_EVENTO';
+    return ledger.entries.some(entry => !entry || !entry.reversed) ? 'EN_EVENTO' : 'DISPONIBLE';
+  }
   const st = normLoteStatus(lote?.status);
   const assigned = lote?.assignedEventId != null && String(lote.assignedEventId).trim() !== "";
   if (st === "CERRADO") return "CERRADO";
@@ -1684,6 +1790,10 @@ function effectiveLoteStatus(lote){
 // Fuente canónica: indicador Disponible/Producido por presentación.
 // remainingTotal queda únicamente como fallback para snapshots históricos.
 function getLoteSemaforoState(lote){
+  if (lote?.posAssignments != null){
+    const view = getLoteAssignmentsView(lote);
+    return !view.pending && view.remainingTotal === 0 ? 'VENDIDO' : 'PARCIAL';
+  }
   const eid = (lote?.assignedEventId != null) ? String(lote.assignedEventId).trim() : "";
   if (!eid) return "PARCIAL";
 
@@ -1777,6 +1887,21 @@ function buildLetterToProductMapForLote(lote){
 }
 
 function getSnapshotRemainingInfo(lote){
+  if (lote?.posAssignments != null){
+    const view = getLoteAssignmentsView(lote);
+    const remainingByLetter = {}, remainingByProductId = {};
+    const loadedByLetter = {}, loadedByProductId = {};
+    const availabilityProducts = view.products.map(row => {
+      remainingByProductId[row.productId] = row.remaining;
+      loadedByProductId[row.productId] = row.produced;
+      remainingByLetter[row.letra] = (remainingByLetter[row.letra] || 0) + row.remaining;
+      loadedByLetter[row.letra] = (loadedByLetter[row.letra] || 0) + row.produced;
+      return {...row, cantidadBase:row.produced};
+    });
+    return {source:'posAssignments', snapshot:{transferenciaHijoAplicada:true}, hasSnapshot:true,
+      remainingByLetter, remainingByProductId, loadedByLetter, loadedByProductId, availabilityProducts,
+      hasLetter:!view.pending && availabilityProducts.length > 0, hasProduct:!view.pending && availabilityProducts.length > 0};
+  }
   const snap = getActiveEventUsageSnapshot(lote);
   const letterMap = buildLetterToProductMapForLote(lote);
   const remainingByLetter = {};
@@ -1917,6 +2042,7 @@ function buildLotePOSAvailabilityContract(lote){
   const loteCodigo = stableLoteCodeForPOS(lote);
   const fecha = normalizeDateYMD(lote?.fecha || lote?.fechaProd || (Number(lote?.transferenciaLote?.schema) !== 2 ? lote?.createdAt : '')) || String(lote?.fecha || '').trim();
   const remaining = getSnapshotRemainingInfo(lote);
+  const multiView = lote.posAssignments != null ? getLoteAssignmentsView(lote) : null;
   const storedCostMap = buildStoredCostSnapshotMap(lote);
   const productos = [];
   const producidosPorProductId = {};
@@ -1931,9 +2057,9 @@ function buildLotePOSAvailabilityContract(lote){
     if (!productId || !letter) continue;
 
     const produced = normalizeQtyValue(item.cantidadProducida ?? item.cantidad ?? item.unidades ?? item.qty ?? item.quantity ?? 0);
-    if (!(produced > 0)) continue;
+    if (!(produced > 0) && !multiView) continue;
 
-    const available = Math.min(produced, Math.max(0, normalizeQtyValue(item.cantidadDisponible ?? produced)));
+    const available = multiView ? (multiView.pending ? null : item.unassigned) : Math.min(produced, Math.max(0, normalizeQtyValue(item.cantidadDisponible ?? produced)));
     const source = status === 'CERRADO'
       ? 'lote.cerrado'
       : (remaining.source || (status === 'DISPONIBLE' ? 'lote.disponible' : 'sin_snapshot'));
@@ -1951,6 +2077,7 @@ function buildLotePOSAvailabilityContract(lote){
       Letra: letter,
       cantidadProducida: produced,
       cantidadDisponible: available,
+      ...(multiView ? {cantidadRestante:multiView.pending ? null : item.remaining, cantidadSinAsignar:item.unassigned} : {}),
       cantidadDisponibleExiste: available != null,
       disponibilidadFuente: source,
       loteId,
@@ -1986,6 +2113,7 @@ function buildLotePOSAvailabilityContract(lote){
     estadoVisual,
     assignedEventId: lote?.assignedEventId != null ? String(lote.assignedEventId).trim() : '',
     assignedEventName: String(lote?.assignedEventName || '').trim(),
+    ...(multiView ? {posAssignments:JSON.parse(JSON.stringify(lote.posAssignments)), saldoPendiente:multiView.pending} : {}),
     campos: LOTES_POS_CONTRACT_FIELDS.slice(),
     compatibilidadLegacy: true,
     productos,
@@ -2122,6 +2250,7 @@ function loteTraceSearchPOS(lote,graph){
     const row = graph.records.get(related);
     terms.push(related,loteTraceCodePOS(graph,related),...batchCodeSearchTerms(loteTraceCodePOS(graph,related)),row?.sourceEventName,row?.sourceEventId);
     for (const item of (Array.isArray(row?.assignmentHistory) ? row.assignmentHistory : [])) terms.push(item.eventId,item.eventName);
+    for (const item of (Array.isArray(row?.posAssignments?.entries) ? row.posAssignments.entries : [])) if (item) terms.push(item.eventId,item.eventName);
   }
   return terms.filter(Boolean).join(' ');
 }
@@ -2210,6 +2339,7 @@ function buildLoteTraceSalesPOS(graph,sales){
     index(byCode,batchCodeIdentityKey(lote.codigo || lote.batchCode),id);
     index(byLoad,String(lote.assignedCargaId || ''),id);
     for (const entry of (Array.isArray(lote.assignmentHistory) ? lote.assignmentHistory : [])) index(byLoad,String(entry.loteCargaId || ''),id);
+    for (const entry of (Array.isArray(lote.posAssignments?.entries) ? lote.posAssignments.entries : [])) if (entry) index(byLoad,String(entry.id || ''),id);
   }
   const rows = [], unresolved = [];
   for (const [position,sale] of sales.entries()){
@@ -2251,6 +2381,7 @@ function buildLoteTraceReportPOS(lote,graph,data,matchedSales){
   for (const child of descendants) for (const ancestor of walkLoteTracePOS(graph,child,'parents')) related.add(ancestor);
   const eventNames = new Map((data.events || []).map(e=>[String(e.id),e.name]));
   for (const record of graph.records.values()){
+    for (const entry of (Array.isArray(record.posAssignments?.entries) ? record.posAssignments.entries : [])) if (entry?.eventName) eventNames.set(String(entry.eventId),entry.eventName);
     if (record.assignedEventName) eventNames.set(String(record.assignedEventId),record.assignedEventName);
     if (record.sourceEventName) eventNames.set(String(record.sourceEventId),record.sourceEventName);
     for (const event of (Array.isArray(record.assignmentHistory) ? record.assignmentHistory : [])) if (event.eventName) eventNames.set(String(event.eventId),event.eventName);
@@ -2269,6 +2400,11 @@ function buildLoteTraceReportPOS(lote,graph,data,matchedSales){
     if (!record) continue;
     for (const entry of (Array.isArray(record.assignmentHistory) ? record.assignmentHistory : [])) visit(lotId,entry.eventId,entry.at,entry.type === 'REVERSE_ASSIGN' ? 'Asignación reversada' : 'Carga al evento');
     if (!visits.some(v=>v.loteId===lotId && String(v.eventId)===String(record.assignedEventId) && v.type==='Carga al evento')) visit(lotId,record.assignedEventId,record.assignedAt,'Carga al evento');
+    for (const entry of (Array.isArray(record.posAssignments?.entries) ? record.posAssignments.entries : [])){
+      if (!entry) continue;
+      const type = entry.reversed ? 'Asignación reversada' : 'Carga al evento';
+      if (!visits.some(v => v.loteId === lotId && String(v.eventId) === String(entry.eventId) && v.type === type && v.at === (entry.at || ''))) visit(lotId,entry.eventId,entry.at,type);
+    }
     for (const key of Object.keys(record.eventUsage || {})) if (!visits.some(v=>v.loteId===lotId && String(v.eventId)===key)) visit(lotId,key,'','Registro histórico de uso');
   }
   for (const edge of edges) visit(edge.childId,edge.eventId,edge.at,'Creación de sobrante');
@@ -2384,7 +2520,8 @@ function showLoteDetails(lote) {
   lines.push(`Lote: ${lote.codigo || ""}`);
   lines.push(`Estado: ${displaySt}`);
 
-  const evName = (lote.assignedEventName || "").toString().trim();
+  const evName = lote.posAssignments != null ? loteAssignmentEventNames(lote) : (lote.assignedEventName || "").toString().trim();
+  if (lote.posAssignments != null) appendLoteAssignmentDetail(lines,lote);
   if (evName) lines.push(`Evento asignado: ${evName}`);
 
   if (lote.closedAt) {
@@ -2599,7 +2736,7 @@ function buildLoteRow(lote){
   const sem = st === "EN_EVENTO" ? getLoteSemaforoState(lote) : "";
   const eu = (lote && typeof lote.eventUsage === "object" && !Array.isArray(lote.eventUsage)) ? lote.eventUsage : null;
   const snap = (eu && eid) ? eu[eid] : null;
-  const remainingByKey = (snap && typeof snap === "object" && snap.remainingByKey && typeof snap.remainingByKey === "object") ? snap.remainingByKey : null;
+  const remainingByKey = lote.posAssignments != null ? (getSnapshotRemainingInfo(lote).hasLetter ? getSnapshotRemainingInfo(lote).remainingByLetter : null) : ((snap && typeof snap === "object" && snap.remainingByKey && typeof snap.remainingByKey === "object") ? snap.remainingByKey : null);
   const showRemainingLine = (st === "EN_EVENTO" && sem === "PARCIAL" && !!remainingByKey);
   const createdByLetter = getLoteCreatedQuantitiesByLetter(lote);
 
@@ -2674,7 +2811,7 @@ function buildLoteRow(lote){
         appendLoteOriginChipPOS(line,lote);
       }
 
-      if (st === "EN_EVENTO" || st === "CERRADO") {
+      if (lote.posAssignments == null && (st === "EN_EVENTO" || st === "CERRADO")) {
         const evName = (lote.assignedEventName || "").toString().trim();
         if (evName) {
           const evChip = document.createElement("span");
@@ -2685,6 +2822,7 @@ function buildLoteRow(lote){
         }
       }
 
+      if (lote.posAssignments != null) appendLoteAssignmentChips(line,lote);
       appendDynamicProductChips(line, lote, false);
 
       td.appendChild(line);
@@ -2789,7 +2927,7 @@ function buildLoteCard(lote){
   const sem = st === 'EN_EVENTO' ? getLoteSemaforoState(lote) : '';
   const eu = (lote && typeof lote.eventUsage === 'object' && !Array.isArray(lote.eventUsage)) ? lote.eventUsage : null;
   const snap = (eu && eid) ? eu[eid] : null;
-  const remainingByKey = (snap && typeof snap === 'object' && snap.remainingByKey && typeof snap.remainingByKey === 'object') ? snap.remainingByKey : null;
+  const remainingByKey = lote.posAssignments != null ? (getSnapshotRemainingInfo(lote).hasLetter ? getSnapshotRemainingInfo(lote).remainingByLetter : null) : ((snap && typeof snap === 'object' && snap.remainingByKey && typeof snap.remainingByKey === 'object') ? snap.remainingByKey : null);
   const showRemainingLine = (st === 'EN_EVENTO' && sem === 'PARCIAL' && !!remainingByKey);
   const createdByLetter = getLoteCreatedQuantitiesByLetter(lote);
 
@@ -2843,7 +2981,7 @@ function buildLoteCard(lote){
     appendLoteOriginChipPOS(line,lote);
   }
 
-  if (st === 'EN_EVENTO' || st === 'CERRADO'){
+  if (lote.posAssignments == null && (st === 'EN_EVENTO' || st === 'CERRADO')){
     const evName = (lote.assignedEventName || '').toString().trim();
     if (evName){
       const evChip = document.createElement('span');
@@ -2854,6 +2992,7 @@ function buildLoteCard(lote){
     }
   }
 
+  if (lote.posAssignments != null) appendLoteAssignmentChips(line,lote);
   appendDynamicProductChips(line, lote, false);
   card.appendChild(line);
 
@@ -3006,7 +3145,7 @@ function refreshListCacheIfNeeded(force){
     const s = [
       ...batchCodeSearchTerms(visibleCode), visibleCode, batchCodeIdentityKey(visibleCode), l?.codigo, l?.batchCode,
       l?.loteId, l?.id, l?.operationId, l?.productionOperationId,
-      l?.fecha, l?.caducidad, l?.assignedEventName, l?.status, l?.loteType, l?.parentLotId,
+      l?.fecha, l?.caducidad, l?.assignedEventName, ...(l?.posAssignments ? [loteAssignmentEventNames(l)] : []), l?.status, l?.loteType, l?.parentLotId,
       dynamicSearch, loteTraceSearchPOS(l,traceGraph)
     ].filter(Boolean).join(' ').toLowerCase();
     idx.set(id, s);
@@ -3216,7 +3355,7 @@ async function exportToCSV() {
       return [
         batchCodeExcelText(l.codigo || l.batchCode || ""),
         eliminado ? 'Eliminado' : (states[getLoteDisplayStatus(l)] || getLoteDisplayStatus(l)),
-        (l.assignedEventName || "").toString().trim(),
+        l.posAssignments != null ? loteAssignmentEventNames(l) : (l.assignedEventName || "").toString().trim(),
         created ? formatDateTime(created) : '',
         l.fecha ? formatDate(l.fecha) : '',
         l.caducidad ? formatDate(l.caducidad) : '',
@@ -3484,6 +3623,7 @@ function showArchivedDetails(arch){
     const archivedDisplay = String(arch.estadoAutomaticoAtDelete || ((String(arch.statusAtDelete).toUpperCase() === 'EN_EVENTO' && String(arch.semaforoAtDelete).toUpperCase() === 'VENDIDO') ? 'VENDIDO' : arch.statusAtDelete));
     lines.push(`Estado al borrar: ${archivedDisplay}`);
   }
+  if (arch.posAssignments != null) appendLoteAssignmentDetail(lines,arch);
   if (arch.assignedEventName) lines.push(`Evento: ${arch.assignedEventName}`);
   lines.push(`Creado: ${formatDate(arch.createdAt)}${arch.createdAt ? ' (' + formatDateTime(arch.createdAt) + ')' : ''}`);
   lines.push(`Archivado: ${formatDate(arch.deletedAt)}${arch.deletedAt ? ' (' + formatDateTime(arch.deletedAt) + ')' : ''}`);
@@ -3532,7 +3672,7 @@ function renderHistoryModal(){
   const traceGraph = buildLoteTraceGraphPOS(getLotesForExcelExport(loadLotes(),loadArchivedLotes()).map(entry=>entry.lote));
   const filtered = q ? sorted.filter((r) => {
     const haystack = [
-      ...batchCodeSearchTerms(r.codigo || r.batchCode || ''), r.codigo, r.batchCode, r.fecha, r.caducidad, r.assignedEventName,
+      ...batchCodeSearchTerms(r.codigo || r.batchCode || ''), r.codigo, r.batchCode, r.fecha, r.caducidad, r.assignedEventName, ...(r.posAssignments ? [loteAssignmentEventNames(r)] : []),
       sold ? 'VENDIDO' : r.statusAtDelete, r.semaforoAtDelete, r.estadoAutomaticoAtDelete,
       formatLoteProductSummary(r, { includeLegacy: true, useRemaining: false }),
       loteTraceSearchPOS(r,traceGraph)
@@ -3596,7 +3736,7 @@ function renderHistoryModal(){
     meta.appendChild(dates);
 
     // Evento (si existe)
-    const ev = (arch.assignedEventName || '').toString().trim();
+    const ev = arch.posAssignments != null ? loteAssignmentEventNames(arch) : (arch.assignedEventName || '').toString().trim();
     if (ev){
       const evSpan = document.createElement('span');
       evSpan.textContent = `Evento: ${ev}`;
@@ -3755,7 +3895,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       // Una producción ya aplicada a Inventario no puede cambiar cantidades, insumos, fecha ni código desde Lotes.
-      if (cur && (cur.operationId || cur.productionOperationId) && productionCriticalSignature(cur) !== productionCriticalSignature(data)){
+      if (cur && (cur.operationId || cur.productionOperationId || cur.posAssignments != null) && productionCriticalSignature(cur) !== productionCriticalSignature(data)){
         window.A33Notice.alert('Este lote ya fue aplicado a Inventario. Solo puedes editar Notas o Caducidad; las cantidades e insumos no se pueden reaplicar ni duplicar.');
         return;
       }

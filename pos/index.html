@@ -296,7 +296,7 @@
         <div class="reverso-panel-head">
           <div>
             <div class="reverso-title">Reverso de asignación</div>
-            <small class="muted">Devuelve el lote a DISPONIBLE sin borrar historia. Solo se permite si es seguro.</small>
+            <small class="muted">Devuelve la última carga activa de este evento al saldo sin asignar, sin borrar historia. Solo se permite si es seguro.</small>
           </div>
           <div class="actions end">
             <button id="btn-reverso-cancel" class="btn-outline btn-pill btn-pill-mini" type="button">Cancelar</button>
@@ -1863,11 +1863,11 @@
   </div>
 </div>
 
-	<!-- Modal Inventario: Seleccionar lote (solo lectura) -->
-	<div id="inv-lote-selector-modal" class="modal pos-visual" aria-hidden="true">
-	  <div class="panel" style="max-width:1100px">
+	<!-- Modal Inventario: seleccionar cantidades del lote para el evento activo -->
+	<div id="inv-lote-selector-modal" class="modal pos-visual" role="dialog" aria-modal="true" aria-labelledby="inv-lote-selector-title" aria-hidden="true">
+	  <div class="panel" style="max-width:1360px">
 	    <div class="row" style="grid-template-columns:1fr auto auto; align-items:center; gap:10px">
-	      <h3 style="margin:0">Seleccionar lote</h3>
+	      <h3 id="inv-lote-selector-title" style="margin:0">Agregar desde lote</h3>
 	      <button id="inv-lote-selector-refresh" class="btn-outline btn-pill btn-pill-mini" type="button" title="Actualizar">Actualizar</button>
 	      <button id="inv-lote-selector-close" class="btn-secondary btn-pill btn-pill-mini" type="button">Cerrar</button>
 	    </div>
@@ -1877,6 +1877,7 @@
 		  <input id="inv-lote-selector-search" placeholder="Buscar por código…" autocomplete="off" inputmode="search">
 		  <button id="inv-lote-selector-clear" class="btn-outline btn-pill btn-pill-mini" type="button">Limpiar</button>
 		</div>
+		<p id="inv-lote-selector-event" class="inv-lote-event"></p>
 		<div id="inv-lote-selector-msg" class="muted" style="margin-top:6px"></div>
 
 <div class="scroll" style="max-height:65vh; margin-top:10px">
@@ -1904,7 +1905,7 @@
 	      </table>
 	    </details>
 
-	    <small class="muted" style="display:block; margin-top:10px">Abre el contenido del lote para revisar el detalle antes de tocar “Usar”.</small>
+	    <small class="muted" style="display:block; margin-top:10px">Elige las cantidades para el evento indicado. Lo que no selecciones seguirá disponible para otro evento.</small>
 	  </div>
 	</div>
 
@@ -1970,6 +1971,7 @@
 <script src="/assets/js/a33-notify.js?v=4.20.98&r=1"></script>
 <script src="/assets/js/a33-notify-bridge.js?v=4.20.98&r=2"></script>
 <script src="/assets/js/a33-credit-finance.js?v=4.20.98&r=1"></script>
+<script src="/assets/js/a33-lot-assignments.js"></script>
 <script src="app.js?v=4.20.98&r=60"></script>
 <script src="/assets/js/a33-input-ux.js?v=4.20.98&r=13"></script>
 

@@ -231,7 +231,10 @@ vm.runInContext(fnNames.map(name=>takeFunction(app,name)).join('\n')
   assert.strictEqual(detail.children[2].textContent, 'Nota: ' + originalNote);
   assert.deepStrictEqual(detail.children[3].children.map(row=>row.textContent),
     Array.from(plan.items, item=>item.letra + ' · ' + item.nombreSnapshot + ' · ' + item.qty + ' uds.'));
-  assert.strictEqual(renderedCells[4].children[0].disabled, false, 'Usar quedó bloqueado con contenido legítimo');
+  assert.strictEqual(renderedCells[4].children[0].disabled, true, 'Cargar requiere seleccionar al menos una unidad');
+  const choices=renderedCells[2].children[1];
+  choices.children.at(-2).children[0].listeners.click();
+  assert.strictEqual(renderedCells[4].children[0].disabled, false, 'Seleccionar todo no habilitó la carga');
 
   const result = await context.__import({evId:7,loteId:'lot-1',loteCodigo:'A33XXXX'});
   assert.strictEqual(result.ok, true, 'La carga válida falló');
