@@ -2972,6 +2972,71 @@ function exportQuickOrderCalendarPED(id, link){
   return openPedidoCalendarPED(content, `pedido_rapido_${safeCodigo}_${order.fechaEntrega}.ics`, link);
 }
 
+// Selección de exportación solo en memoria, limitada a los pendientes filtrados.
+const quickCalendarSelectedPED = new Set();
+let quickCalendarModePED = '';
+
+function getQuickCalendarCandidatesPED(){
+  const query = normalizeCustomerKey($('quick-pending-search')?.value || '');
+  return loadQuickOrdersPED().filter(order => ['pendiente','en_preparacion','listo'].includes(order.estado))
+    .filter(order => !query || quickOrderSearchTextPED(order).includes(query))
+    .sort((a,b) => String(a.fechaEntrega).localeCompare(String(b.fechaEntrega)));
+}
+
+function syncQuickCalendarSelectionPED(){
+  const candidates = getQuickCalendarCandidatesPED();
+  const allowed = new Set(candidates.map(order => String(order.id)));
+  for (const id of quickCalendarSelectedPED) if (!allowed.has(id)) quickCalendarSelectedPED.delete(id);
+  if (quickCalendarModePED === 'all') for (const id of allowed) quickCalendarSelectedPED.add(id);
+  const count = quickCalendarSelectedPED.size;
+  if ($('quick-calendar-count')) $('quick-calendar-count').textContent = `${count} ${count === 1 ? 'seleccionado' : 'seleccionados'}`;
+  for (const [id, mode] of [['quick-calendar-all','all'],['quick-calendar-selection','manual']]){
+    $(id)?.setAttribute('aria-pressed', String(quickCalendarModePED === mode));
+  }
+  const link = $('quick-calendar-export');
+  if (link){ link.setAttribute('aria-disabled', String(!count)); link.tabIndex = count ? 0 : -1; }
+  return candidates;
+}
+
+function createQuickOrdersICSPED(orders){
+  if (!Array.isArray(orders) || !orders.length) return null;
+  const ids = new Set();
+  const events = [];
+  for (const order of orders){
+    const id = String(order && order.id || '');
+    if (!id || ids.has(id)) return null;
+    ids.add(id);
+    const content = createQuickOrderICSPED(order);
+    if (!content) return null;
+    events.push(content.slice(content.indexOf('BEGIN:VEVENT\r\n'), content.indexOf('END:VEVENT\r\n') + 'END:VEVENT\r\n'.length));
+  }
+  const content = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Arcano 33//Pedidos Rapidos//ES\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\n' + events.join('') + 'END:VCALENDAR\r\n';
+  // Plegar sin cortar caracteres UTF-8: máximo 75 octetos por línea física.
+  const encoder = new TextEncoder();
+  return content.split('\r\n').map(line => {
+    let folded = '', current = '', bytes = 0;
+    for (const char of line){
+      const length = encoder.encode(char).length;
+      if (bytes + length > 75){ folded += current + '\r\n'; current = ' '; bytes = 1; }
+      current += char; bytes += length;
+    }
+    return folded + current;
+  }).join('\r\n');
+}
+
+function exportQuickOrdersCalendarPED(link){
+  // Leer el filtro y registros vigentes en el mismo toque, incluso antes del debounce.
+  const candidates = syncQuickCalendarSelectionPED();
+  const orders = candidates.filter(order => quickCalendarSelectedPED.has(String(order.id)));
+  if (!orders.length) return false;
+  const content = createQuickOrdersICSPED(orders);
+  if (!content){
+    window.A33Notice.alert('No se pudo exportar la selección. Revisá las fechas y los avisos de los pedidos.');
+    return false;
+  }
+  return openPedidoCalendarPED(content, `pedidos_rapidos_${orders.length}.ics`, link);
+}
+
 function createQuickOrderCardPED(order, historical){
   const card = document.createElement('article');
   card.className = 'quick-order-card' + (order.prioridad === 'alta' ? ' is-high' : '');
@@ -2983,6 +3048,22 @@ function createQuickOrderCardPED(order, historical){
   const status = document.createElement('span');
   status.className = 'badge ' + (order.estado === 'entregado' ? 'ok' : 'warn');
   status.textContent = pedidoEstadoLabelPED(getPedidoEstado(order));
+  if (!historical && quickCalendarModePED){
+    const label = document.createElement('label');
+    label.className = 'quick-calendar-check';
+    const check = document.createElement('input');
+    check.type = 'checkbox'; check.dataset.orderId = String(order.id);
+    check.checked = quickCalendarSelectedPED.has(String(order.id));
+    check.setAttribute('aria-label', 'Seleccionar ' + (order.codigo || order.customerName));
+    check.addEventListener('change', () => {
+      quickCalendarModePED = 'manual';
+      if (check.checked) quickCalendarSelectedPED.add(String(order.id));
+      else quickCalendarSelectedPED.delete(String(order.id));
+      syncQuickCalendarSelectionPED();
+    });
+    label.append(check, document.createTextNode('Seleccionar'));
+    main.appendChild(label);
+  }
   main.append(title, status);
   const products = document.createElement('p');
   products.className = 'quick-order-products';
@@ -3051,6 +3132,7 @@ function renderQuickOrdersPED(){
   const historical = records.filter((order) => ['entregado','cancelado'].includes(order.estado)).sort((a,b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
   if ($('quick-pending-count')) $('quick-pending-count').textContent = String(pending.length);
   if ($('quick-history-count')) $('quick-history-count').textContent = String(historical.length);
+  syncQuickCalendarSelectionPED();
   renderQuickOrderCollectionPED(pending, false);
   renderQuickOrderCollectionPED(historical, true);
 }
@@ -3100,6 +3182,19 @@ function initQuickOrdersUI_PED(){
     if ($('quick-product-quantity')) $('quick-product-quantity').value = '1';
     setQuickOrderNoticePED('');
     renderQuickProductLinesPED();
+  });
+  $('quick-calendar-all')?.addEventListener('click', () => {
+    quickCalendarModePED = 'all';
+    renderQuickOrdersPED();
+  });
+  $('quick-calendar-selection')?.addEventListener('click', () => {
+    const wasManual = quickCalendarModePED === 'manual';
+    quickCalendarModePED = wasManual ? '' : 'manual';
+    quickCalendarSelectedPED.clear();
+    renderQuickOrdersPED();
+  });
+  $('quick-calendar-export')?.addEventListener('click', event => {
+    if (!exportQuickOrdersCalendarPED(event.currentTarget)) event.preventDefault();
   });
   $('quick-reset-btn')?.addEventListener('click', resetQuickOrderFormPED);
   $('quick-export-btn')?.addEventListener('click', () => { try{ exportToCSV(); }catch(_){ } });

@@ -1085,3 +1085,13 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
 .pedido-aviso-row legend { padding: 0 0.3rem; }
 .pedido-aviso-row .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pedido-aviso-row input { min-width: 0; width: 100%; box-sizing: border-box; }
+
+/* Selección temporal para exportar los pendientes en un solo calendario. */
+.quick-order-list-card > .table-header { flex-direction: column; align-items: stretch; }
+.quick-calendar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.quick-calendar-tools a { text-decoration: none; }
+.quick-calendar-tools [aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.quick-calendar-tools [aria-pressed="true"] { outline: 2px solid var(--a33-gold); outline-offset: 1px; }
+.quick-calendar-tools span { font-size: 0.85rem; color: var(--a33-muted); }
+.quick-calendar-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; cursor: pointer; }
+html body.pedidos-visual .quick-calendar-check input { width: 22px; height: 22px; min-height: 22px; margin: 0; padding: 0; accent-color: var(--a33-gold); }

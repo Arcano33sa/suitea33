@@ -520,6 +520,12 @@
           <h2>Pedidos rápidos pendientes <span class="badge" id="quick-pending-count">0</span></h2>
           <p class="hint">Lista operativa compacta.</p>
         </div>
+        <div class="quick-calendar-tools" role="group" aria-label="Exportar pedidos rápidos a Calendario">
+          <button type="button" class="btn-secondary" id="quick-calendar-all" title="Seleccionar todos los resultados, incluidos los que faltan por cargar" aria-pressed="false">Todos</button>
+          <button type="button" class="btn-secondary" id="quick-calendar-selection" title="Activar o quitar la selección manual" aria-pressed="false">Selección</button>
+          <a href="#" class="btn-primary" id="quick-calendar-export" aria-disabled="true" tabindex="-1">Exportar</a>
+          <span id="quick-calendar-count" role="status" aria-live="polite">0 seleccionados</span>
+        </div>
         <div class="table-actions">
           <input type="search" id="quick-pending-search" aria-label="Buscar pedidos rápidos pendientes" class="search-input" placeholder="Buscar cliente, código o producto…" autocomplete="off" />
         </div>
