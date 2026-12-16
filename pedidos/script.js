@@ -3256,8 +3256,8 @@ function initQuickOrdersUI_PED(){
   $('quick-history-search')?.addEventListener('input', historySearch);
   $('quick-pending-more')?.addEventListener('click', () => { quickPendingLimit += QUICK_ORDER_PAGE_SIZE; renderQuickOrdersPED(); });
   $('quick-history-more')?.addEventListener('click', () => { quickHistoryLimit += QUICK_ORDER_PAGE_SIZE; renderQuickOrdersPED(); });
-  let initialMode = 'completo';
-  try{ if (new URLSearchParams(window.location.search).get('view') === 'rapido') initialMode = 'rapido'; }catch(_){ }
+  let initialMode = 'rapido';
+  try{ if (new URLSearchParams(window.location.search).get('view') === 'completo') initialMode = 'completo'; }catch(_){ }
   setPedidoModePED(initialMode);
 }
 
