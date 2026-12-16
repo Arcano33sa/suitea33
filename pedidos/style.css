@@ -1078,3 +1078,10 @@ body.a33-modal-open{
 input[type="number"]{appearance:textfield;-moz-appearance:textfield}
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* Avisos opcionales de entrega, comunes a ambos formularios. */
+.pedido-avisos { margin: 1rem 0; }
+.pedido-aviso-row { min-width: 0; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--a33-border-soft); border-radius: 10px; }
+.pedido-aviso-row legend { padding: 0 0.3rem; }
+.pedido-aviso-row .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pedido-aviso-row input { min-width: 0; width: 100%; box-sizing: border-box; }

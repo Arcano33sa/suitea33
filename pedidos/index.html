@@ -187,6 +187,32 @@
         </div>
 
         </section>
+        <section class="pedido-avisos" aria-labelledby="pedido-aviso-titulo">
+          <h3 id="pedido-aviso-titulo">Avisos de entrega</h3>
+          <p class="hint">Hasta tres avisos. 0 = el mismo día; 7 = una semana antes. Dejá ambos campos vacíos para no usar un aviso.</p>
+          <p class="hint">Hora de Nicaragua. Guardá el pedido antes de exportar: los avisos se incluyen al pulsar Calendario.</p>
+          <fieldset class="pedido-aviso-row">
+            <legend>Aviso 1 (opcional)</legend>
+            <div class="form-grid">
+              <div class="field"><label for="pedido-aviso-1-dias">Días antes</label><input type="number" id="pedido-aviso-1-dias" min="0" step="1" inputmode="numeric" placeholder="Ej. 7" /></div>
+              <div class="field"><label for="pedido-aviso-1-hora">Hora</label><input type="time" id="pedido-aviso-1-hora" step="60" /></div>
+            </div>
+          </fieldset>
+          <fieldset class="pedido-aviso-row">
+            <legend>Aviso 2 (opcional)</legend>
+            <div class="form-grid">
+              <div class="field"><label for="pedido-aviso-2-dias">Días antes</label><input type="number" id="pedido-aviso-2-dias" min="0" step="1" inputmode="numeric" placeholder="Ej. 7" /></div>
+              <div class="field"><label for="pedido-aviso-2-hora">Hora</label><input type="time" id="pedido-aviso-2-hora" step="60" /></div>
+            </div>
+          </fieldset>
+          <fieldset class="pedido-aviso-row">
+            <legend>Aviso 3 (opcional)</legend>
+            <div class="form-grid">
+              <div class="field"><label for="pedido-aviso-3-dias">Días antes</label><input type="number" id="pedido-aviso-3-dias" min="0" step="1" inputmode="numeric" placeholder="Ej. 7" /></div>
+              <div class="field"><label for="pedido-aviso-3-hora">Hora</label><input type="time" id="pedido-aviso-3-hora" step="60" /></div>
+            </div>
+          </fieldset>
+        </section>
         <section class="pedido-form-block" aria-label="Datos del cliente">
         <h3>Datos del cliente</h3>
         <div class="form-grid">
@@ -445,6 +471,32 @@
           </div>
         </div>
 
+        <section class="pedido-avisos" aria-labelledby="quick-aviso-titulo">
+          <h3 id="quick-aviso-titulo">Avisos de entrega</h3>
+          <p class="hint">Hasta tres avisos. 0 = el mismo día; 7 = una semana antes. Dejá ambos campos vacíos para no usar un aviso.</p>
+          <p class="hint">Hora de Nicaragua. Guardá el pedido antes de exportar: los avisos se incluyen al pulsar Calendario.</p>
+          <fieldset class="pedido-aviso-row">
+            <legend>Aviso 1 (opcional)</legend>
+            <div class="form-grid">
+              <div class="field"><label for="quick-aviso-1-dias">Días antes</label><input type="number" id="quick-aviso-1-dias" min="0" step="1" inputmode="numeric" placeholder="Ej. 7" /></div>
+              <div class="field"><label for="quick-aviso-1-hora">Hora</label><input type="time" id="quick-aviso-1-hora" step="60" /></div>
+            </div>
+          </fieldset>
+          <fieldset class="pedido-aviso-row">
+            <legend>Aviso 2 (opcional)</legend>
+            <div class="form-grid">
+              <div class="field"><label for="quick-aviso-2-dias">Días antes</label><input type="number" id="quick-aviso-2-dias" min="0" step="1" inputmode="numeric" placeholder="Ej. 7" /></div>
+              <div class="field"><label for="quick-aviso-2-hora">Hora</label><input type="time" id="quick-aviso-2-hora" step="60" /></div>
+            </div>
+          </fieldset>
+          <fieldset class="pedido-aviso-row">
+            <legend>Aviso 3 (opcional)</legend>
+            <div class="form-grid">
+              <div class="field"><label for="quick-aviso-3-dias">Días antes</label><input type="number" id="quick-aviso-3-dias" min="0" step="1" inputmode="numeric" placeholder="Ej. 7" /></div>
+              <div class="field"><label for="quick-aviso-3-hora">Hora</label><input type="time" id="quick-aviso-3-hora" step="60" /></div>
+            </div>
+          </fieldset>
+        </section>
         <h3>Productos</h3>
         <p class="hint">Para agregar, se muestran únicamente productos activos de Catálogos.</p>
         <div class="quick-product-adder">

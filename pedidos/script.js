@@ -127,6 +127,50 @@ function normalizeQuickOrderPED(raw){
   };
 }
 
+// Configuración opcional compartida; los pedidos históricos pueden omitirla.
+function pedidoAvisoFieldsPED(mode){
+  const prefix = mode === 'rapido' ? 'quick-aviso' : 'pedido-aviso';
+  return [1,2,3].flatMap(index => [`${prefix}-${index}-dias`, `${prefix}-${index}-hora`]);
+}
+
+function validatePedidoAvisosPED(avisos){
+  if (avisos === undefined) return {ok:true};
+  if (!Array.isArray(avisos) || avisos.length > 3) return {ok:false, message:'Se permiten hasta tres avisos de entrega.'};
+  for (let index = 0; index < avisos.length; index++){
+    const aviso = avisos[index];
+    if (!aviso || !Number.isSafeInteger(aviso.diasAntes) || aviso.diasAntes < 0 ||
+        typeof aviso.hora !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(aviso.hora)){
+      return {ok:false, message:`Aviso ${index + 1}: indicá días enteros desde 0 y una hora válida.`};
+    }
+  }
+  return {ok:true};
+}
+
+function readPedidoAvisosPED(mode){
+  const ids = pedidoAvisoFieldsPED(mode);
+  const avisos = [];
+  for (let index = 0; index < 3; index++){
+    const dias = String($(ids[index * 2])?.value ?? '').trim();
+    const hora = String($(ids[index * 2 + 1])?.value ?? '').trim();
+    if (!dias && !hora) continue;
+    if (!dias || !hora) return {ok:false, message:`Aviso ${index + 1}: completá los días y la hora, o dejá ambos vacíos.`};
+    const aviso = {diasAntes:Number(dias), hora};
+    const validation = validatePedidoAvisosPED([aviso]);
+    if (!validation.ok) return {ok:false, message:`Aviso ${index + 1}: indicá días enteros desde 0 y una hora válida.`};
+    avisos.push(aviso);
+  }
+  return {ok:true, data:avisos};
+}
+
+function populatePedidoAvisosPED(mode, avisos = []){
+  const ids = pedidoAvisoFieldsPED(mode);
+  for (let index = 0; index < 3; index++){
+    const aviso = Array.isArray(avisos) ? avisos[index] : null;
+    if ($(ids[index * 2])) $(ids[index * 2]).value = aviso?.diasAntes ?? '';
+    if ($(ids[index * 2 + 1])) $(ids[index * 2 + 1]).value = aviso?.hora ?? '';
+  }
+}
+
 function validateQuickOrderPED(raw){
   const order = normalizeQuickOrderPED(raw);
   const errors = [];
@@ -140,6 +184,8 @@ function validateQuickOrderPED(raw){
   if (!['normal','alta'].includes(rawPriority)) errors.push('Prioridad inválida.');
   if (!['pendiente','en_preparacion','listo','entregado','cancelado'].includes(rawState)) errors.push('Estado inválido.');
   if (!order.items.length) errors.push('Agregá al menos un producto.');
+  const avisosValidation = validatePedidoAvisosPED(raw.avisosCalendario);
+  if (!avisosValidation.ok) errors.push(avisosValidation.message);
 
   const seen = new Set();
   order.items.forEach((item, index) => {
@@ -329,6 +375,8 @@ function readFiniteNumber(id, label, opts){
 function validatePedidoBeforeSave(payload){
   const errors = [];
   if (!payload) return { ok:false, message:'Datos inválidos.' };
+  const avisosValidation = validatePedidoAvisosPED(payload.avisosCalendario);
+  if (!avisosValidation.ok) errors.push(avisosValidation.message);
 
   if (!payload.customer || !payload.customer.name) errors.push('Cliente obligatorio.');
   if (!isValidDateKey(payload.fechaCreacion)) errors.push('Fecha de fabricación inválida (YYYY-MM-DD).');
@@ -2095,6 +2143,7 @@ function populateForm(pedido) {
   $("fechaEntrega").value = formatDate(pedido.fechaEntrega);
   $("codigoPedido").value = pedido.codigo || "";
   $("prioridad").value = pedido.prioridad || "normal";
+  populatePedidoAvisosPED('completo', pedido.avisosCalendario);
 
   // Cliente: compat (pedidos viejos pueden tener solo texto en clienteNombre)
   const custName = (pedido && (pedido.customerName || pedido.clienteNombre)) ? (pedido.customerName || pedido.clienteNombre) : '';
@@ -2793,6 +2842,7 @@ function editQuickOrderPED(id){
   ensureQuickHistoricalCustomerPED(order);
   if ($('quick-delivery-date')) $('quick-delivery-date').value = order.fechaEntrega;
   if ($('quick-priority')) $('quick-priority').value = order.prioridad;
+  populatePedidoAvisosPED('rapido', order.avisosCalendario);
   if ($('quick-status')) $('quick-status').value = order.estado;
   renderQuickProductLinesPED();
   updateQuickCodePreviewPED();
@@ -2849,9 +2899,32 @@ function icsEscapePED(value){
   return String(value || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
 }
 
+// Los avisos usan la hora de Nicaragua (UTC-06:00), independiente del dispositivo.
+// TRIGGER absoluto coincide con el formato verificado en Calendario de Apple.
+function createPedidoAlarmLinesPED(fechaEntrega, avisos){
+  if (!validatePedidoAvisosPED(avisos).ok) return null;
+  if (!avisos || !avisos.length) return [];
+  const date = String(fechaEntrega || '').slice(0, 10);
+  if (!isExactQuickOrderDatePED(date)) return null;
+  const midnight = new Date(date + 'T00:00:00Z').getTime();
+  const lines = [];
+  for (const aviso of avisos){
+    const [hours, minutes] = aviso.hora.split(':').map(Number);
+    const trigger = new Date(midnight - aviso.diasAntes * 86400000 + (hours * 60 + minutes + 360) * 60000);
+    // Evitar fechas fuera del rango de cuatro dígitos admitido por iCalendar.
+    if (!Number.isFinite(trigger.getTime()) || trigger.getUTCFullYear() < 1 || trigger.getUTCFullYear() > 9999) return null;
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY',
+      'TRIGGER;VALUE=DATE-TIME:' + trigger.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z',
+      'DESCRIPTION:Aviso de entrega Arcano 33', 'END:VALARM');
+  }
+  return lines;
+}
+
 function createQuickOrderICSPED(order){
   const date = String(order && order.fechaEntrega || '').slice(0, 10);
   if (!isExactQuickOrderDatePED(date)) return null;
+  const alarms = createPedidoAlarmLinesPED(date, order.avisosCalendario);
+  if (alarms === null) return null;
   const [year, month, day] = date.split('-').map(Number);
   const end = new Date(Date.UTC(year, month - 1, day + 1));
   const startDate = date.replace(/-/g, '');
@@ -2872,7 +2945,7 @@ function createQuickOrderICSPED(order){
     `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
     `SUMMARY:${icsEscapePED('Entrega ' + (order.customerName || 'Pedido rápido') + ' - ' + (order.prioridad === 'alta' ? 'Alta' : 'Normal'))}`,
     `DESCRIPTION:${icsEscapePED(description)}`, `DTSTART;VALUE=DATE:${startDate}`, `DTEND;VALUE=DATE:${endDate}`,
-    'END:VEVENT', 'END:VCALENDAR'
+    ...alarms, 'END:VEVENT', 'END:VCALENDAR'
   ].join('\r\n') + '\r\n';
 }
 
@@ -2894,7 +2967,7 @@ function exportQuickOrderCalendarPED(id, link){
   const order = loadQuickOrdersPED().find((item) => String(item.id) === String(id));
   if (!order) return;
   const content = createQuickOrderICSPED(order);
-  if (!content){ window.A33Notice.alert('No se pudo generar el calendario. Revisá la fecha de entrega.'); return; }
+  if (!content){ window.A33Notice.alert('No se pudo generar el calendario. Revisá la fecha de entrega y los avisos.'); return; }
   const safeCodigo = String(order.codigo || 'pedido').toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
   return openPedidoCalendarPED(content, `pedido_rapido_${safeCodigo}_${order.fechaEntrega}.ics`, link);
 }
@@ -3043,6 +3116,8 @@ function initQuickOrdersUI_PED(){
     const records = loadQuickOrdersPED();
     const editorConflict=pedidoEditorConflictPED('rapido',records);
     if (editorConflict){persistPedidoFormDraftPED('rapido');setQuickOrderNoticePED(editorConflict,'warn');return;}
+    const avisos = readPedidoAvisosPED('rapido');
+    if (!avisos.ok){ setQuickOrderNoticePED(avisos.message, 'warn'); return; }
     const customer = getQuickCustomerPED();
     const existing = quickOrderEditingId ? records.find((order) => String(order.id) === String(quickOrderEditingId)) : null;
     if (existing && Number(existing.updatedAt || 0) !== Number(quickOrderEditingUpdatedAt || 0)){
@@ -3060,6 +3135,7 @@ function initQuickOrdersUI_PED(){
       customerId:customer.id,
       customerName:customer.name,
       fechaEntrega:$('quick-delivery-date').value,
+      avisosCalendario:avisos.data,
       prioridad:$('quick-priority').value,
       estado:stateValue,
       entregado:stateValue === 'entregado',
@@ -3093,6 +3169,8 @@ function initQuickOrdersUI_PED(){
 function createICSEventFromPedido(p) {
   const fechaEntrega = p.fechaEntrega || p.fechaCreacion;
   if (!fechaEntrega) return null;
+  const alarms = createPedidoAlarmLinesPED(fechaEntrega, p.avisosCalendario);
+  if (alarms === null) return null;
   const parts = String(fechaEntrega).slice(0, 10).split("-");
   if (parts.length !== 3) return null;
   const [y, m, d] = parts;
@@ -3169,6 +3247,7 @@ function createICSEventFromPedido(p) {
     `DESCRIPTION:${description}`,
     `DTSTART;VALUE=DATE:${startDate}`,
     `DTEND;VALUE=DATE:${endDate}`,
+    ...alarms,
     "END:VEVENT",
     "END:VCALENDAR"
   );
@@ -3182,7 +3261,7 @@ function exportPedidoToCalendar(id, link) {
 
   const ics = createICSEventFromPedido(p);
   if (!ics) {
-    window.A33Notice.alert("No se pudo generar el evento de calendario. Revisá que el pedido tenga fecha de entrega.");
+    window.A33Notice.alert("No se pudo generar el evento de calendario. Revisá la fecha de entrega y los avisos.");
     return;
   }
 
@@ -3580,6 +3659,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       const nPagoAnt = readFiniteNumber('pagoAnticipado', 'Pago anticipado (C$)', { min: 0 });
       if (!nPagoAnt.ok) return nPagoAnt;
 
+      const avisos = readPedidoAvisosPED('completo');
+      if (!avisos.ok) return avisos;
       const fechaCreacion = $("fechaCreacion").value || new Date().toISOString().slice(0, 10);
       const fechaEntrega = $("fechaEntrega").value || fechaCreacion;
       const codigo = $("codigoPedido").value || generateCodigo(fechaCreacion);
@@ -3603,6 +3684,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const legacyPrices = buildLegacyUnitPricesFromSelectionPED(productSelection, totales.unitPricesUsed);
 
       const payload = {
+        avisosCalendario:avisos.data,
         customer,
         fechaCreacion,
         fechaEntrega,
@@ -3678,6 +3760,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         id,
         createdAt,
         updatedAt: nowMs,
+        avisosCalendario:avisos.data,
         fechaCreacion,
         fechaEntrega,
         codigo,
@@ -4276,8 +4359,8 @@ window.addEventListener('storage',event=>{if(event.key===null || [STORAGE_KEY_PE
 // E5.3: borradores de formularios, separados de los pedidos registrados.
 const PED_FORM_DRAFT_PREFIX = 'a33_pedidos_form_draft_v1_';
 const PED_FORM_FIELDS = {
-  completo:['fechaCreacion','fechaEntrega','codigoPedido','prioridad','clienteBuscar','clienteNombre','clienteId','clienteTipo','clienteTelefono','clienteDireccion','clienteReferencia','clienteNewName','envio','descuento','pagoAnticipado','subtotal','totalPagar','saldoPendiente','metodoPago','estado','lotesRelacionados'],
-  rapido:['quick-customer-search','quick-delivery-date','quick-priority','quick-status','quick-product-select','quick-product-quantity']
+  completo:['fechaCreacion','fechaEntrega','codigoPedido','prioridad','clienteBuscar','clienteNombre','clienteId','clienteTipo','clienteTelefono','clienteDireccion','clienteReferencia','clienteNewName','envio','descuento','pagoAnticipado','subtotal','totalPagar','saldoPendiente','metodoPago','estado','lotesRelacionados',...pedidoAvisoFieldsPED('completo')],
+  rapido:['quick-customer-search','quick-delivery-date','quick-priority','quick-status','quick-product-select','quick-product-quantity',...pedidoAvisoFieldsPED('rapido')]
 };
 const pedFormDraftState = { ready:false, restoring:false, instance:Date.now().toString(36)+'_'+Math.random().toString(36).slice(2), completo:{dirty:false}, rapido:{dirty:false} };
 let quickOrderDraftIdPED = null;
@@ -4377,6 +4460,7 @@ function restorePedidoFormDraftPED(record){
         if(Number.isInteger(Number(q.raw)) && Number(q.raw)>=1)quickOrderItemsDraft[q.index].cantidad=Number(q.raw);}
       $('quick-save-btn').textContent=quickOrderEditingId!=null?'Actualizar Pedido rápido':'Guardar Pedido rápido';
     }
+    populatePedidoAvisosPED(mode); // Un borrador anterior a los avisos debe recuperar campos vacíos.
     for(const id of PED_FORM_FIELDS[mode]){if($(id) && hasOwnPED(record.fields,id))$(id).value=record.fields[id];}
     const state=pedFormDraftState[mode];Object.assign(state,{dirty:true,recovered:true,editingId:record.editingId,baseUpdatedAt:record.baseUpdatedAt,draftId:record.draftId});
     if(mode==='completo')toggleNewCustomerBox(!!record.fields.clienteNewName);
