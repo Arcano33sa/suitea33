@@ -2827,7 +2827,7 @@ function resetQuickOrderFormPED(options = {}){
   if ($('quick-priority')) $('quick-priority').value = 'normal';
   if ($('quick-status')) $('quick-status').value = 'pendiente';
   if ($('quick-customer-search')) $('quick-customer-search').value = '';
-  if ($('quick-product-quantity')) $('quick-product-quantity').value = '1';
+  if ($('quick-product-quantity')) $('quick-product-quantity').value = '';
   renderQuickCustomerSelectPED('', '');
   renderQuickProductLinesPED();
   updateQuickCodePreviewPED();
@@ -3172,6 +3172,12 @@ function initQuickOrdersUI_PED(){
     if (status) status.textContent = getQuickCustomerPED().name ? 'Cliente seleccionado del catálogo compartido.' : 'Seleccioná un cliente del catálogo de la Suite.';
   });
   $('quick-delivery-date')?.addEventListener('change', updateQuickCodePreviewPED);
+  const quickQuantity = $('quick-product-quantity');
+  const selectQuickQuantity = () => {
+    if (quickQuantity && quickQuantity.value) requestAnimationFrame(() => quickQuantity.select());
+  };
+  quickQuantity?.addEventListener('focus', selectQuickQuantity);
+  quickQuantity?.addEventListener('click', selectQuickQuantity);
   $('quick-product-add')?.addEventListener('click', () => {
     const productId = $('quick-product-select') ? $('quick-product-select').value : '';
     const quantity = Number($('quick-product-quantity') ? $('quick-product-quantity').value : 0);
@@ -3185,7 +3191,7 @@ function initQuickOrdersUI_PED(){
       cantidad:quantity,
       productSnapshot:buildProductSnapshotPED(product.rawProduct, product.rawProduct)
     });
-    if ($('quick-product-quantity')) $('quick-product-quantity').value = '1';
+    if ($('quick-product-quantity')) $('quick-product-quantity').value = '';
     setQuickOrderNoticePED('');
     renderQuickProductLinesPED();
   });
