@@ -45,14 +45,14 @@ let browser;
     document.querySelector('#quick-product-lines input').value='5';document.querySelector('#quick-product-lines input').dispatchEvent(new Event('input',{bubbles:true}));
   });
 
-  const expected=[{diasAntes:7,hora:'09:00'},{diasAntes:2,hora:'14:30'},{diasAntes:0,hora:'08:15'}];
+  const expected=[{diasAntes:10,hora:'08:00'},{diasAntes:5,hora:'08:00'},{diasAntes:0,hora:'08:00'}];
   async function writeAvisos(mode,values){
     await page.evaluate(({mode,values})=>{
       populatePedidoAvisosPED(mode,values);
       $(pedidoAvisoFieldsPED(mode)[0]).dispatchEvent(new Event('input',{bubbles:true}));
     },{mode,values});
   }
-  for(const mode of ['completo','rapido'])await writeAvisos(mode,expected);
+  for(const mode of ['completo','rapido'])assert.deepEqual(await page.evaluate(mode=>readPedidoAvisosPED(mode).data,mode),expected,'Predeterminados al abrir pedido nuevo');
   const drafts=await page.evaluate(()=>['completo','rapido'].map(mode=>capturePedidoFormDraftPED(mode)));
   const before=await page.evaluate(()=>[localStorage.getItem('arcano33_pedidos'),localStorage.getItem('arcano33_pedidos_rapidos_v1')]);
   await page.reload();await page.waitForFunction(()=>pedFormDraftState.ready);
@@ -132,6 +132,7 @@ let browser;
     assert.equal(await page.evaluate(record=>restorePedidoFormDraftPED(record),oldDraft),true);
     assert.deepEqual(await page.evaluate(mode=>readPedidoAvisosPED(mode).data,mode),[]);
     await page.evaluate(mode=>mode==='completo'?clearForm({discard:true}):resetQuickOrderFormPED({discard:true}),mode);
+    assert.deepEqual(await page.evaluate(mode=>readPedidoAvisosPED(mode).data,mode),expected,'Limpiar inicia un pedido nuevo con predeterminados');
   }
   // Contrato: no aceptar decimales, negativos, horas fuera de rango ni más de tres.
   for(const value of [[{diasAntes:-1,hora:'09:00'}],[{diasAntes:1.5,hora:'09:00'}],[{diasAntes:0,hora:'24:00'}],[{diasAntes:0,hora:'9:00'}],Array(4).fill(expected[0]),null]){

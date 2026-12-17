@@ -171,6 +171,10 @@ function populatePedidoAvisosPED(mode, avisos = []){
   }
 }
 
+function populateNewPedidoAvisosPED(mode){
+  populatePedidoAvisosPED(mode, [10,5,0].map(diasAntes => ({diasAntes, hora:'08:00'})));
+}
+
 function validateQuickOrderPED(raw){
   const order = normalizeQuickOrderPED(raw);
   const errors = [];
@@ -2094,6 +2098,7 @@ async function calcularTotalesDesdeFormulario() {
 function clearForm(options = {}) {
   if(!discardCurrentPedidoDraftPED('completo', options.discard === true))return false;
   $("pedido-form").reset();
+  populateNewPedidoAvisosPED('completo');
 
   // restaurar valores por defecto numéricos
   const defaults = {
@@ -2816,6 +2821,7 @@ function resetQuickOrderFormPED(options = {}){
   quickOrderBaseRecordPED = null;
   const form = $('quick-order-form');
   if (form) form.reset();
+  populateNewPedidoAvisosPED('rapido');
   const today = new Date().toISOString().slice(0, 10);
   if ($('quick-delivery-date')) $('quick-delivery-date').value = today;
   if ($('quick-priority')) $('quick-priority').value = 'normal';
