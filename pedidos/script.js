@@ -3001,7 +3001,35 @@ function syncQuickCalendarSelectionPED(){
   }
   const link = $('quick-calendar-export');
   if (link){ link.setAttribute('aria-disabled', String(!count)); link.tabIndex = count ? 0 : -1; }
+  if ($('quick-calendar-delete')) $('quick-calendar-delete').disabled = !count;
   return candidates;
+}
+
+function deleteQuickPendingOrdersPED(ids){
+  const selected = new Set(ids.map(String));
+  if (!selected.size) return;
+  const records = loadQuickOrdersPED();
+  const targets = records.filter(order => selected.has(String(order.id)) && ['pendiente','en_preparacion','listo'].includes(order.estado));
+  if (!targets.length) { renderQuickOrdersPED(); return; }
+  const detail = targets.length === 1 ? `la entrega ${targets[0].codigo || targets[0].customerName}` : `${targets.length} entregas seleccionadas`;
+  if (!confirm(`¿Borrar definitivamente ${detail}?\n\nSe eliminarán de SuiteA33. Esta acción no se puede deshacer.`)) return;
+  // Otra pestaña puede cambiar los datos mientras está abierta la confirmación.
+  const current = loadQuickOrdersPED();
+  if (targets.some(target => {
+    const matches = current.filter(order => String(order.id) === String(target.id));
+    return matches.length !== 1 || JSON.stringify(matches[0]) !== JSON.stringify(target);
+  })){
+    window.A33Notice.alert('Una entrega cambió durante la confirmación. No se borró ninguna; revisá la lista e intentá de nuevo.');
+    renderQuickOrdersPED(); return;
+  }
+  const targetIds = new Set(targets.map(order => String(order.id)));
+  const result = saveQuickOrdersPED(current.filter(order => !targetIds.has(String(order.id))), [...targetIds]);
+  if (!result || !result.ok){
+    window.A33Notice.alert((result && result.message) || 'No se pudieron borrar las entregas.'); return;
+  }
+  for (const id of targetIds) quickCalendarSelectedPED.delete(id);
+  if (quickOrderEditingId != null && targetIds.has(String(quickOrderEditingId))) resetQuickOrderFormPED();
+  renderQuickOrdersPED();
 }
 
 function createQuickOrdersICSPED(orders){
@@ -3100,9 +3128,12 @@ function createQuickOrderCardPED(order, historical){
     edit.type = 'button'; edit.className = 'btn-secondary'; edit.textContent = 'Editar';
     edit.addEventListener('click', () => editQuickOrderPED(order.id));
     const delivered = document.createElement('button');
-    delivered.type = 'button'; delivered.className = 'btn-primary'; delivered.textContent = 'Entregado';
+    delivered.type = 'button'; delivered.className = 'btn-primary quick-delivered-btn'; delivered.textContent = 'Entregado';
     delivered.addEventListener('click', () => setQuickOrderDeliveredPED(order.id, true));
-    actions.append(edit, delivered);
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'btn-danger quick-delete-btn'; remove.textContent = 'Borrar';
+    remove.addEventListener('click', () => deleteQuickPendingOrdersPED([order.id]));
+    actions.append(edit, delivered, remove);
   }
   card.append(main, products, meta, actions);
   return card;
@@ -3204,6 +3235,10 @@ function initQuickOrdersUI_PED(){
     quickCalendarModePED = wasManual ? '' : 'manual';
     quickCalendarSelectedPED.clear();
     renderQuickOrdersPED();
+  });
+  $('quick-calendar-delete')?.addEventListener('click', () => {
+    const candidates = syncQuickCalendarSelectionPED();
+    deleteQuickPendingOrdersPED(candidates.filter(order => quickCalendarSelectedPED.has(String(order.id))).map(order => order.id));
   });
   $('quick-calendar-export')?.addEventListener('click', event => {
     if (!exportQuickOrdersCalendarPED(event.currentTarget)) event.preventDefault();

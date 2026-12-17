@@ -1095,3 +1095,23 @@ input[type="number"]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0
 .quick-calendar-tools span { font-size: 0.85rem; color: var(--a33-muted); }
 .quick-calendar-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; cursor: pointer; }
 html body.pedidos-visual .quick-calendar-check input { width: 22px; height: 22px; min-height: 22px; margin: 0; padding: 0; accent-color: var(--a33-gold); }
+
+/* Colores de acciones en las entregas rápidas pendientes. */
+html body.pedidos-visual #quick-calendar-all,
+html body.pedidos-visual #quick-calendar-selection {
+  background: #facc15; color: #221a00; border-color: #facc15;
+}
+html body.pedidos-visual #quick-calendar-all[aria-pressed="true"],
+html body.pedidos-visual #quick-calendar-selection[aria-pressed="true"] {
+  background: #fb923c; color: #221a00; border-color: #fb923c;
+}
+html body.pedidos-visual #quick-calendar-export,
+html body.pedidos-visual .quick-order-actions .quick-delivered-btn {
+  background: #15803d; color: #ffffff; border-color: #15803d;
+}
+
+html body.pedidos-visual .quick-calendar-tools .quick-delete-btn,
+html body.pedidos-visual .quick-order-actions .quick-delete-btn {
+  background: #b91c1c; color: #ffffff; border-color: #b91c1c;
+}
+html body.pedidos-visual .quick-delete-btn:disabled { opacity: 0.5; cursor: default; }
