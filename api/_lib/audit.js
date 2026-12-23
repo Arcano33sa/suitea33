@@ -27,11 +27,11 @@ function toJsonOrNull(value){
   Construye la sentencia de auditoría para ejecutarla dentro de la misma transacción
   que el cambio (executor = db o tx).
 */
-function auditStatement({ req, userId = null, action, entity, store = null, recordId = null, before = null, after = null, at }){
+function auditStatement({ req, userId = null, action, entity, store = null, recordId = null, before = null, after = null, at, origin = null }){
   const ua = req && req.headers ? String(req.headers['user-agent'] || '').slice(0, 300) : '';
   return {
-    sql: `INSERT INTO audit_log (at, user_id, action, entity, store, record_id, before, after, ip, user_agent)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    sql: `INSERT INTO audit_log (at, user_id, action, entity, store, record_id, before, after, ip, user_agent, origin)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       at || new Date().toISOString(),
       userId == null ? null : Number(userId),
@@ -42,7 +42,8 @@ function auditStatement({ req, userId = null, action, entity, store = null, reco
       toJsonOrNull(before),
       toJsonOrNull(after),
       req ? String(clientIp(req)).slice(0, 100) : null,
-      ua || null
+      ua || null,
+      toJsonOrNull(origin)
     ]
   };
 }

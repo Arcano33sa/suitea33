@@ -14,6 +14,8 @@
   - Bloques de ids: cada dispositivo pide al servidor un rango propio para los registros nuevos
     de almacenes autoincrementales, así dos dispositivos nunca usan el mismo id.
 */
+const { describeRecords } = require('./change-description');
+const { changeOrigin } = require('./change-origin');
 const { HttpError } = require('./http');
 const { auditStatement } = require('./audit');
 const { mergeValues } = require('./merge');
@@ -55,6 +57,7 @@ function forAudit(text){
 
 function decodeRow(row){
   return {
+    origin: row.origin ? JSON.parse(String(row.origin)) : null,
     store: String(row.store),
     id: decodeId(row.id, String(row.id_type)),
     rev: Number(row.rev),
@@ -87,32 +90,32 @@ async function withTx(db, fn){
   }
 }
 
-async function upsert(tx, { store, id, idType, text, actorId, at }){
+async function upsert(tx, { store, id, idType, text, actorId, at, origin }){
   const rs = await tx.execute({ sql: 'SELECT data, rev, deleted FROM records WHERE store = ? AND id = ?', args: [store, id] });
   const row = rs.rows[0] || null;
   const seq = await nextSeq(tx);
   if (row){
     await tx.execute({
-      sql: 'UPDATE records SET data = ?, id_type = ?, rev = rev + 1, deleted = 0, seq = ?, updated_at = ?, updated_by = ? WHERE store = ? AND id = ?',
-      args: [text, idType, seq, at, actorId, store, id]
+      sql: 'UPDATE records SET data = ?, id_type = ?, rev = rev + 1, deleted = 0, seq = ?, updated_at = ?, updated_by = ?, origin = ? WHERE store = ? AND id = ?',
+      args: [text, idType, seq, at, actorId, JSON.stringify(origin), store, id]
     });
   }else{
     await tx.execute({
-      sql: 'INSERT INTO records (store, id, id_type, data, rev, deleted, seq, created_at, created_by, updated_at, updated_by) VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?)',
-      args: [store, id, idType, text, seq, at, actorId, at, actorId]
+      sql: 'INSERT INTO records (store, id, id_type, data, rev, deleted, seq, created_at, created_by, updated_at, updated_by, origin) VALUES (?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?)',
+      args: [store, id, idType, text, seq, at, actorId, at, actorId, JSON.stringify(origin)]
     });
   }
   return { before: row && !Number(row.deleted) ? String(row.data) : null, rev: row ? Number(row.rev) + 1 : 1, seq };
 }
 
-async function markDeleted(tx, { store, id, actorId, at }){
+async function markDeleted(tx, { store, id, actorId, at, origin }){
   const rs = await tx.execute({ sql: 'SELECT data, rev, deleted FROM records WHERE store = ? AND id = ?', args: [store, id] });
   const row = rs.rows[0] || null;
   if (!row || Number(row.deleted)) return null;
   const seq = await nextSeq(tx);
   await tx.execute({
-    sql: 'UPDATE records SET deleted = 1, rev = rev + 1, seq = ?, updated_at = ?, updated_by = ? WHERE store = ? AND id = ?',
-    args: [seq, at, actorId, store, id]
+    sql: 'UPDATE records SET deleted = 1, rev = rev + 1, seq = ?, updated_at = ?, updated_by = ?, origin = ? WHERE store = ? AND id = ?',
+    args: [seq, at, actorId, JSON.stringify(origin), store, id]
   });
   return { before: String(row.data), rev: Number(row.rev) + 1, seq };
 }
@@ -138,12 +141,13 @@ async function writeOps(db, ops, { actorId, req }){
 
   return withTx(db, async (tx) => {
     const at = nowIso();
+    const origin = await changeOrigin(tx, req, actorId, at, await describeRecords(tx, prepared));
     const results = [];
     for (const p of prepared){
       if (p.op === 'clear'){
         const rs = await tx.execute({ sql: 'SELECT id FROM records WHERE store = ? AND deleted = 0', args: [p.store] });
-        for (const r of rs.rows) await markDeleted(tx, { store: p.store, id: String(r.id), actorId, at });
-        await tx.execute(auditStatement({ req, userId: actorId, action: 'record.clear', entity: 'record', store: p.store, at, after: { removed: rs.rows.length } }));
+        for (const r of rs.rows) await markDeleted(tx, { store: p.store, id: String(r.id), actorId, at, origin });
+        await tx.execute(auditStatement({ req, userId: actorId, action: 'record.clear', entity: 'record', store: p.store, at, origin, after: { removed: rs.rows.length } }));
         results.push({ op: 'clear', store: p.store, removed: rs.rows.length });
         continue;
       }
@@ -158,15 +162,15 @@ async function writeOps(db, ops, { actorId, req }){
             if (combinedText !== p.text){ text = combinedText; merged = true; }
           }
         }
-        const r = await upsert(tx, { store: p.store, id: p.id, idType: p.idType, text, actorId, at });
+        const r = await upsert(tx, { store: p.store, id: p.id, idType: p.idType, text, actorId, at, origin });
         await tx.execute(auditStatement({ req, userId: actorId, action: r.before == null ? 'record.create' : (merged ? 'record.merge' : 'record.update'), entity: 'record',
-          store: p.store, recordId: p.id, at, before: forAudit(r.before), after: forAudit(text) }));
+          store: p.store, recordId: p.id, at, origin, before: forAudit(r.before), after: forAudit(text) }));
         results.push({ op: 'put', store: p.store, id: decodeId(p.id, p.idType), rev: r.rev, merged });
         continue;
       }
-      const r = await markDeleted(tx, { store: p.store, id: p.id, actorId, at });
+      const r = await markDeleted(tx, { store: p.store, id: p.id, actorId, at, origin });
       if (r){
-        await tx.execute(auditStatement({ req, userId: actorId, action: 'record.delete', entity: 'record', store: p.store, recordId: p.id, at, before: forAudit(r.before) }));
+        await tx.execute(auditStatement({ req, userId: actorId, action: 'record.delete', entity: 'record', store: p.store, recordId: p.id, at, origin, before: forAudit(r.before) }));
       }
       results.push({ op: 'delete', store: p.store, id: decodeId(p.id, p.idType), rev: r ? r.rev : null });
     }
@@ -190,7 +194,7 @@ async function syncRecords(db, body, { actorId, req }){
   const placeholders = stores.map(() => '?').join(', ');
   const seqNow = await currentSeq(db);
   const rs = await db.execute({
-    sql: 'SELECT store, id, id_type, data, rev, deleted, seq FROM records WHERE seq > ? AND seq <= ? AND store IN (' + placeholders + ') ORDER BY seq LIMIT ?',
+    sql: 'SELECT store, id, id_type, data, rev, deleted, seq, origin FROM records WHERE seq > ? AND seq <= ? AND store IN (' + placeholders + ') ORDER BY seq LIMIT ?',
     args: [since, seqNow, ...stores, SYNC_PAGE]
   });
   // Por tandas: si hay más, seq es el del último cambio entregado y more = true.

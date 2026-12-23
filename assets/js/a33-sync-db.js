@@ -129,21 +129,22 @@
   }
 
   // ---------- red ----------
-  function xhrSync(url, body){
+  function xhrSync(url, body, operation){
     try{
       var x = new g.XMLHttpRequest();
       x.open('POST', url, false);
       x.setRequestHeader('Accept', 'application/json');
       x.setRequestHeader('Content-Type', 'application/json');
+      if (url === '/api/records/write') x.setRequestHeader('X-A33-Origin', sync.originHeader(operation));
       x.send(JSON.stringify(body));
       var data = {};
       try{ data = x.responseText ? JSON.parse(x.responseText) : {}; }catch(_){ data = {}; }
       return { status: x.status, data: data || {} };
     }catch(_){ return { status: 0, data: {} }; }
   }
-  function post(url, body){
+  function post(url, body, operation){
     return g.fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-A33-Origin': sync.originHeader(operation) }, body: JSON.stringify(body) })
       .then(function(res){ return res.text().then(function(t){ var d = {}; try{ d = t ? JSON.parse(t) : {}; }catch(_){ } return { status: res.status, data: d || {} }; }); },
         function(){ return { status: 0, data: {} }; });
   }
@@ -191,14 +192,19 @@
 
   // ---------- captura de escrituras ----------
   var txOps = new g.WeakMap();
+  var txOperations = new g.WeakMap();
+  function setOperation(tx, operation){ if (operation) txOperations.set(tx, operation); }
+
   function opsFor(tx){
     var list = txOps.get(tx);
     if (list) return list;
     list = [];
+    if (!txOperations.has(tx)) txOperations.set(tx, sync.currentOperation() || sync.newOperation());
     txOps.set(tx, list);
     tx.addEventListener('complete', function(){
       var ops = list.filter(Boolean); // sin las operaciones que fallaron
       if (!ops.length) return;
+      ops.forEach(function(op){ op._a33Operation = txOperations.get(tx); });
       // Transacciones muy grandes (p. ej. importar un respaldo) se envían en varias tandas.
       chunkOps(ops).forEach(function(c){ state.pending.push(c); });
       savePending();
@@ -301,6 +307,18 @@
     };
   }
 
+  // Revisiones confirmadas de esta página: una consulta iniciada antes de guardar no
+  // debe reemplazar el dato local con su respuesta atrasada. No se avanza seq al escribir:
+  // eso omitiría cambios intercalados de otros dispositivos.
+  var acknowledged = {};
+  function acknowledge(results){
+    (results || []).forEach(function(r){
+      if (r.id == null || !r.rev || r.merged) return;
+      var key = r.store + '\u0000' + String(r.id);
+      acknowledged[key] = Math.max(acknowledged[key] || 0, Number(r.rev));
+    });
+  }
+
   // ---------- envío ----------
   var flushTimer = null;
   function scheduleFlush(ms){
@@ -311,8 +329,9 @@
     if (state.flushing || !state.pending.length) return Promise.resolve();
     state.flushing = true;
     var batch = state.pending[0];
-    return post('/api/records/write', { ops: batch }).then(function(r){
+    return post('/api/records/write', { ops: batch }, batch[0] && batch[0]._a33Operation).then(function(r){
       state.flushing = false;
+      if (r.status === 200) acknowledge(r.data.results);
       if (r.status === 200 || r.status === 400 || r.status === 413){
         if (r.status !== 200 && g.console) g.console.warn('[A33SyncDb] El servidor no aceptó cambios; quedan solo en este dispositivo:', r.data && r.data.message);
         state.pending.shift();
@@ -334,8 +353,9 @@
   function flushPendingSync(){
     adoptPending();
     while (state.pending.length){
-      var r = xhrSync('/api/records/write', { ops: state.pending[0] });
+      var r = xhrSync('/api/records/write', { ops: state.pending[0] }, state.pending[0][0] && state.pending[0][0]._a33Operation);
       if (r.status !== 200 && r.status !== 400 && r.status !== 413) return r;
+      if (r.status === 200) acknowledge(r.data.results);
       state.pending.shift();
       savePending();
     }
@@ -343,41 +363,53 @@
   }
   function pendingIds(){
     var set = {};
-    state.pending.forEach(function(list){ list.forEach(function(op){ if (op && op.op !== 'clear') set[op.store + '\u0000' + String(op.id)] = true; }); });
+    state.pending.forEach(function(list){ list.forEach(function(op){ if (op) set[op.store + '\u0000' + (op.op === 'clear' ? '*' : String(op.id))] = true; }); });
     return set;
   }
 
   // ---------- aplicar cambios del servidor ----------
+  // Compara contenido, no solo presencia en la respuesta: el servidor devuelve también
+  // nuestras escrituras. No se excluye por dispositivo: otra pestaña puede necesitar datos.
+  function sameData(a, b){
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    var ak = Object.keys(a), bk = Object.keys(b);
+    return ak.length === bk.length && ak.every(function(k){
+      return Object.prototype.hasOwnProperty.call(b, k) && sameData(a[k], b[k]);
+    });
+  }
   function applyChanges(tx, changes, skipPending){
     var skip = skipPending ? pendingIds() : {};
-    var applied = 0;
-    state.applying++;
-    try{
-      (changes || []).forEach(function(c){
-        if (skip[c.store + '\u0000' + String(c.id)]) return;
-        var name = localStoreName(c.store);
-        var os;
-        try{ os = tx.objectStore(name); }catch(_){ return; }
+    var applied = { count: 0, changes: [] };
+    (changes || []).forEach(function(c){
+      if (skipPending && Number(c.rev) <= (acknowledged[c.store + '\u0000' + String(c.id)] || 0)) return;
+      if (skip[c.store + '\u0000' + String(c.id)] || skip[c.store + '\u0000*']) return;
+      var os;
+      try{ os = tx.objectStore(localStoreName(c.store)); }catch(_){ return; }
+      var read = orig.get.call(os, c.id);
+      read.onsuccess = function(){
+        var data = c.data;
+        if (!c.deleted && typeof os.keyPath === 'string' && os.keyPath) data[os.keyPath] = c.id;
+        if (c.deleted ? read.result === undefined : sameData(read.result, data)){
+          // IndexedDB se comparte entre pestañas, pero la pantalla de cada una no.
+          if (skipPending && sync.fromOtherTab(c.origin)){ applied.count++; applied.changes.push(c); }
+          return;
+        }
         var req;
         try{
-          if (c.deleted) req = os['delete'](c.id);
-          else {
-            var data = c.data;
-            if (typeof os.keyPath === 'string' && os.keyPath) data[os.keyPath] = c.id;
-            req = os.keyPath ? os.put(data) : os.put(data, c.id);
-          }
+          req = c.deleted ? orig.del.call(os, c.id)
+            : (os.keyPath ? orig.put.call(os, data) : orig.put.call(os, data, c.id));
         }catch(error){ noteConflict(c, error); return; }
-        // Un registro que choca (p. ej. índice único: dos productos con el mismo nombre) no
-        // debe abortar la transacción ni bloquear la carga: se registra y se sigue.
+        req.onsuccess = function(){ applied.count++; applied.changes.push(c); };
         req.onerror = function(ev){
           noteConflict(c, req.error);
           if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
         };
         noteId(c.store, c.id);
-        applied++;
-      });
-    } finally { state.applying--; }
+      };
+    });
     return applied;
   }
 
@@ -481,7 +513,9 @@
   };
 
   // ---------- cambios de otros dispositivos ----------
+  var polling = null;
   function poll(){
+    if (polling) return polling;
     if (doc.hidden) return Promise.resolve();
     var bases = Object.keys(state.active);
     var chain = Promise.resolve();
@@ -507,9 +541,9 @@
                 db.close();
                 state.seq[seqKey(base)] = seq;
                 saveSeq();
-                if (applied){
-                  try{ g.dispatchEvent(new CustomEvent('a33:sync-remoto', { detail: { base: base, records: applied } })); }catch(_){ }
-                  sync.aviso('remoto', true);
+                if (applied.count){
+                  try{ g.dispatchEvent(new CustomEvent('a33:sync-remoto', { detail: { base: base, records: applied.count } })); }catch(_){ }
+                  sync.notifyChanges(applied.changes);
                 }
                 resolve();
               };
@@ -519,11 +553,13 @@
         });
       });
     });
-    return chain;
+    polling = chain.then(function(){ polling = null; }, function(error){ polling = null; throw error; });
+    return polling;
   }
 
   g.A33SyncDb = {
     shared: SHARED,
+    setOperation: setOperation,
     poll: poll,
     flush: flush,
     reservar: reservar,

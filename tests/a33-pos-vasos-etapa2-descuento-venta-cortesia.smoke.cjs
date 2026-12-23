@@ -105,7 +105,8 @@ const sandbox = {
   clearTimeout
 };
 vm.createContext(sandbox);
-vm.runInContext(physicalBlock + `\nthis.api={
+const syncHelpers = between(app, '// Agrupa los efectos de una venta nueva', '// Guardar venta + actualizar contador');
+vm.runInContext(syncHelpers + physicalBlock + `\nthis.api={
   productPhysicalCupInventoryIdPOS,
   salePhysicalCupInventoryIdPOS,
   physicalCupQtyFromSalePOS,

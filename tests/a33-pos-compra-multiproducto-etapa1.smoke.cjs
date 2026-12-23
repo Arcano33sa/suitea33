@@ -31,7 +31,7 @@ const db={ transaction(){
     put:value=>request(()=>{const row=structuredClone(value);const i=local[name].findIndex(x=>x.id===row.id); if(i<0)local[name].push(row);else local[name][i]=row;return row.id;})
   }); return tr;
 }};
-const context={db, round2, console, Set, JSON, Error, structuredClone,
+const context={window:{}, db, round2, console, Set, JSON, Error, structuredClone,
   parseNumPOS:(v,fallback=0)=>v==null||v===''?fallback:Number(v),
   getEventByIdPOS:async id=>structuredClone(stored.events.find(x=>x.id===id)),
   validateSaleMinimalPOS:s=>({ok:Number.isFinite(s.total) && s.qty!==0,msg:'inválida'}),
@@ -51,7 +51,8 @@ const context={db, round2, console, Set, JSON, Error, structuredClone,
   createJournalEntryForSalePOS:async s=>effects.push(`finanzas:${s.id}`),
   saleTouchesLotsPOS:()=>false,
 };
-vm.createContext(context);vm.runInContext(block+'\nthis.api={savePurchasePOS,savePurchaseAndEventAtomicPOS,applyPurchaseTenderPOS};',context);
+const syncHelpers = source.slice(source.indexOf('// Agrupa los efectos de una venta nueva'), source.indexOf('// Guardar venta + actualizar contador'));
+vm.createContext(context);vm.runInContext(syncHelpers+block+'\nthis.api={savePurchasePOS,savePurchaseAndEventAtomicPOS,applyPurchaseTenderPOS};',context);
 const {api}=context;
 function line(productId,total,extra={}){return {eventId:1,date:'2026-10-01',productId,qty:1,unitPrice:total,total,discountPerUnit:0,courtesy:false,isReturn:false,customerId:8,customerName:'Cliente',payment:'efectivo',bankId:null,notes:'',...extra};}
 function save(records,uid='purchase-1'){return api.savePurchaseAndEventAtomicPOS({records,purchaseUid:uid,expectedSalesSnapshot:JSON.stringify(stored.sales)});}

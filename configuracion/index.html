@@ -159,7 +159,7 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 <p class="cfg-shell-copy">Seleccioná una tarjeta para abrir su apartado. Al entrar, las demás opciones se ocultan y quedan disponibles los accesos para volver a Configuración o ir al Menú principal.</p>
 </div>
 </div>
-<div aria-label="Tarjetas de Configuración" class="cfg-tabs"><button aria-controls="cfg-panel-pwa" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="pwa" id="cfg-tab-pwa" type="button"><span class="cfg-tab-title">Versión</span><span class="cfg-tab-meta">Versión de la Suite y recarga</span></button><button aria-controls="cfg-panel-identity" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="identity" id="cfg-tab-identity" type="button"><span class="cfg-tab-title">Identidad</span><span class="cfg-tab-meta">Marca, datos generales y presentación</span></button><button aria-controls="cfg-panel-appearance" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="appearance" id="cfg-tab-appearance" type="button"><span class="cfg-tab-title">Apariencia</span><span class="cfg-tab-meta">Modo claro, oscuro o sistema</span></button><button aria-controls="cfg-panel-reports" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="reports" id="cfg-tab-reports" type="button"><span class="cfg-tab-title">Reportes</span><span class="cfg-tab-meta">Preferencias de reportes y salida</span></button><button aria-controls="cfg-panel-currency" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="currency" id="cfg-tab-currency" type="button"><span class="cfg-tab-title">Moneda</span><span class="cfg-tab-meta">Parámetros monetarios globales</span></button><button aria-controls="cfg-panel-backup" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="backup" id="cfg-tab-backup" type="button"><span class="cfg-tab-title">Respaldo</span><span class="cfg-tab-meta">Exportar e importar JSON</span></button><button aria-controls="cfg-panel-users" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="users" id="cfg-tab-users" type="button"><span class="cfg-tab-title">Usuarios</span><span class="cfg-tab-meta">Cuentas de acceso y registro de autoría</span></button><button aria-controls="cfg-panel-database" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="database" id="cfg-tab-database" type="button"><span class="cfg-tab-title">Base de datos</span><span class="cfg-tab-meta">Descargar copia SQLite del servidor</span></button><button aria-controls="cfg-panel-audit" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="audit" id="cfg-tab-audit" type="button"><span class="cfg-tab-title">Historial</span><span class="cfg-tab-meta">Quién hizo qué y cuándo</span></button></div>
+<div aria-label="Tarjetas de Configuración" class="cfg-tabs"><button aria-controls="cfg-panel-pwa" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="pwa" id="cfg-tab-pwa" type="button"><span class="cfg-tab-title">Versión</span><span class="cfg-tab-meta">Versión de la Suite y recarga</span></button><button aria-controls="cfg-panel-identity" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="identity" id="cfg-tab-identity" type="button"><span class="cfg-tab-title">Identidad</span><span class="cfg-tab-meta">Marca, datos generales y presentación</span></button><button aria-controls="cfg-panel-appearance" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="appearance" id="cfg-tab-appearance" type="button"><span class="cfg-tab-title">Apariencia</span><span class="cfg-tab-meta">Modo claro, oscuro o sistema</span></button><button aria-controls="cfg-panel-reports" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="reports" id="cfg-tab-reports" type="button"><span class="cfg-tab-title">Reportes</span><span class="cfg-tab-meta">Preferencias de reportes y salida</span></button><button aria-controls="cfg-panel-currency" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="currency" id="cfg-tab-currency" type="button"><span class="cfg-tab-title">Moneda</span><span class="cfg-tab-meta">Parámetros monetarios globales</span></button><button aria-controls="cfg-panel-backup" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="backup" id="cfg-tab-backup" type="button"><span class="cfg-tab-title">Respaldo</span><span class="cfg-tab-meta">Exportar e importar JSON</span></button><button aria-controls="cfg-panel-users" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="users" id="cfg-tab-users" type="button"><span class="cfg-tab-title">Usuarios</span><span class="cfg-tab-meta">Cuentas de acceso y registro de autoría</span></button><button aria-controls="cfg-panel-device" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="device" id="cfg-tab-device" type="button"><span class="cfg-tab-title">Dispositivo</span><span class="cfg-tab-meta">Nombre de este equipo para identificar sus cambios</span></button><button aria-controls="cfg-panel-database" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="database" id="cfg-tab-database" type="button"><span class="cfg-tab-title">Base de datos</span><span class="cfg-tab-meta">Descargar copia SQLite del servidor</span></button><button aria-controls="cfg-panel-audit" aria-expanded="false" class="cfg-tab cfg-section-card" data-target="audit" id="cfg-tab-audit" type="button"><span class="cfg-tab-title">Historial</span><span class="cfg-tab-meta">Quién hizo qué y cuándo</span></button></div>
 <div class="cfg-panels" hidden="">
 
 
@@ -942,6 +942,28 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 </ul>
 </aside>
 </div>
+</section><section aria-hidden="true" aria-labelledby="cfg-tab-device" class="cfg-panel-view cfg-e73" data-panel="device" hidden="" id="cfg-panel-device" role="tabpanel">
+<div aria-label="Navegación del apartado" class="cfg-section-nav">
+<button class="cfg-nav-chip cfg-nav-chip--back" data-cfg-back="" type="button">← Configuración</button>
+<a aria-label="Ir al Menú principal" class="cfg-nav-chip cfg-nav-chip--home" href="../index.html">⌂ Menú principal</a>
+</div>
+<div class="cfg-view-grid">
+<article aria-labelledby="cfg-device-title" class="cfg-card cfg-panel cfg-panel--main">
+<div class="cfg-panel-head"><div><p class="cfg-eyebrow">Apartado</p><h2 id="cfg-device-title">Dispositivo</h2></div></div>
+<p class="cfg-copy">Este nombre identificará el equipo desde el que realizas cambios en la Suite.</p>
+<form id="cfg-device-form">
+<label class="cfg-field"><span>Nombre de este dispositivo</span><input autocomplete="off" class="cfg-input" id="cfg-device-name" maxlength="80" required="" placeholder="Por ejemplo: iPad de Juan" type="text"/></label>
+<label class="cfg-field"><span>Identificador</span><input class="cfg-input" id="cfg-device-id" readonly="" type="text"/></label>
+<div class="cfg-form-actions"><button class="cfg-btn cfg-btn-primary" type="submit">Guardar nombre</button></div>
+<div class="cfg-form-hint" id="cfg-device-status" role="status" aria-live="polite"></div>
+</form>
+</article>
+<aside class="cfg-card cfg-panel cfg-side-panel"><h2>Este navegador</h2><ul class="cfg-list">
+<li>El nombre se conserva en este navegador y se incluye en los cambios nuevos enviados al servidor.</li>
+<li>Otro navegador o instalación puede tener un identificador distinto, aunque esté en el mismo equipo.</li>
+<li>Cambiar el nombre no cambia el identificador ni renombra los cambios anteriores.</li>
+</ul></aside>
+</div>
 </section><section aria-hidden="true" aria-labelledby="cfg-tab-database" class="cfg-panel-view cfg-e73" data-panel="database" hidden="" id="cfg-panel-database" role="tabpanel">
 <div aria-label="Navegación del apartado" class="cfg-section-nav">
 <button class="cfg-nav-chip cfg-nav-chip--back" data-cfg-back="" type="button">← Configuración</button>
@@ -1066,6 +1088,7 @@ html body :is(.cfg-e74,#backup-modal,#cfg-pos-events-modal) :is(button,input,sel
 <script src="../assets/js/a33-lot-code.js?v=4.20.98&amp;r=6"></script>
 <script src="../assets/js/a33-module-access.js?v=4.20.98&amp;r=15"></script>
 <script src="script.js?v=4.20.98&amp;r=47"></script>
+<script src="dispositivo.js"></script>
 <script src="usuarios.js?v=4.20.98&amp;r=1"></script>
 <script src="base-datos.js?v=4.20.98&amp;r=2"></script>
 <script src="historial.js?v=4.20.98&amp;r=2"></script>

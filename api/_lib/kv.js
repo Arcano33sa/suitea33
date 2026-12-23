@@ -11,6 +11,8 @@
     la primera sincronización de un dispositivo solo descarga. kv_device_copies queda como
     histórico de versiones anteriores.
 */
+const { describeKey } = require('./change-description');
+const { changeOrigin } = require('./change-origin');
 const { HttpError } = require('./http');
 const { auditStatement } = require('./audit');
 
@@ -39,7 +41,7 @@ function decode(row){
     try{ value = JSON.parse(String(row.value)); }catch(_){ value = null; }
     if (typeof value !== 'string') value = null;
   }
-  return { key: String(row.key), value, rev: Number(row.rev), deleted: Number(row.deleted) === 1, seq: Number(row.seq) };
+  return { key: String(row.key), value, rev: Number(row.rev), deleted: Number(row.deleted) === 1, seq: Number(row.seq), origin: row.origin ? JSON.parse(String(row.origin)) : null };
 }
 
 async function nextSeq(tx){
@@ -87,22 +89,23 @@ async function putKey(db, key, body, { actorId, req }){
       throw new HttpError(409, 'KV_CONFLICT', 'Otro dispositivo cambió este dato.', { current: decode(row) || { key: k, value: null, rev: 0, deleted: true } });
     }
     const at = nowIso();
+    const origin = await changeOrigin(tx, req, actorId, at, describeKey(k, deleted));
     const seq = await nextSeq(tx);
     const stored = JSON.stringify(deleted ? '' : value);
     if (row){
       await tx.execute({
-        sql: 'UPDATE kv SET value = ?, rev = rev + 1, deleted = ?, seq = ?, updated_at = ?, updated_by = ? WHERE key = ?',
-        args: [stored, deleted ? 1 : 0, seq, at, actorId, k]
+        sql: 'UPDATE kv SET value = ?, rev = rev + 1, deleted = ?, seq = ?, updated_at = ?, updated_by = ?, origin = ? WHERE key = ?',
+        args: [stored, deleted ? 1 : 0, seq, at, actorId, JSON.stringify(origin), k]
       });
     }else{
       if (deleted) return { key: k, rev: 0, seq: await currentSeq(tx), deleted: true, noop: true };
       await tx.execute({
-        sql: 'INSERT INTO kv (key, value, rev, deleted, seq, created_at, created_by, updated_at, updated_by) VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?)',
-        args: [k, stored, seq, at, actorId, at, actorId]
+        sql: 'INSERT INTO kv (key, value, rev, deleted, seq, created_at, created_by, updated_at, updated_by, origin) VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?, ?)',
+        args: [k, stored, seq, at, actorId, at, actorId, JSON.stringify(origin)]
       });
     }
     await tx.execute(auditStatement({
-      req, userId: actorId, action: deleted ? 'kv.delete' : 'kv.set', entity: 'kv', recordId: k, at,
+      req, userId: actorId, action: deleted ? 'kv.delete' : 'kv.set', entity: 'kv', recordId: k, at, origin,
       before: row ? { rev: currentRev, bytes: Number(row.deleted) ? 0 : sizeOf(decode(row).value) } : null,
       after: { rev: currentRev + 1, bytes: sizeOf(value) }
     }));
@@ -123,9 +126,9 @@ async function syncKv(db, body, { actorId, req }){
   // Los dispositivos ya no siembran el servidor: los datos iniciales salen del seed (seed.js).
   if (local != null) throw new HttpError(400, 'DEVICE_SEED_DISABLED', 'El servidor no acepta datos locales de los dispositivos.');
 
-  const rs = await db.execute({ sql: 'SELECT * FROM kv WHERE seq > ? ORDER BY seq', args: [since] });
   const seq = await currentSeq(db);
-  const changes = rs.rows.map(decode).map(({ key, value, rev, deleted }) => ({ key, value, rev, deleted }));
+  const rs = await db.execute({ sql: 'SELECT * FROM kv WHERE seq > ? AND seq <= ? ORDER BY seq', args: [since, seq] });
+  const changes = rs.rows.map(decode).map(({ key, value, rev, deleted, origin }) => ({ key, value, rev, deleted, origin }));
   return { seq, changes };
 }
 

@@ -161,6 +161,16 @@ const MIGRATIONS = [
       )`,
       `CREATE INDEX idx_records_device_copies ON records_device_copies (store, record_id, at)`
     ]
+  },
+  {
+    version: 6,
+    name: 'origen_de_cambios',
+    statements: [
+      // Metadatos nuevos; NULL conserva explícitamente el origen histórico desconocido.
+      `ALTER TABLE kv ADD COLUMN origin TEXT CHECK (origin IS NULL OR json_valid(origin))`,
+      `ALTER TABLE records ADD COLUMN origin TEXT CHECK (origin IS NULL OR json_valid(origin))`,
+      `ALTER TABLE audit_log ADD COLUMN origin TEXT CHECK (origin IS NULL OR json_valid(origin))`
+    ]
   }
 ];
 

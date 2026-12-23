@@ -6460,6 +6460,7 @@ async function createJournalEntryForSalePOS(sale) {
 
     await new Promise((resolve) => {
       const txWrite = finDb.transaction(['journalEntries'], 'readwrite');
+      tagSaleSyncTransactionPOS(txWrite, sale);
       const storeWrite = txWrite.objectStore('journalEntries');
 
       const entryBase = {
@@ -6504,6 +6505,7 @@ async function createJournalEntryForSalePOS(sale) {
 
     await new Promise((resolve) => {
       const txDel = finDb.transaction(['journalLines'], 'readwrite');
+      tagSaleSyncTransactionPOS(txDel, sale);
       const storeDel = txDel.objectStore('journalLines');
       const reqLines = storeDel.getAll();
       reqLines.onsuccess = () => {
@@ -6518,6 +6520,7 @@ async function createJournalEntryForSalePOS(sale) {
 
     await new Promise((resolve) => {
       const txLines = finDb.transaction(['journalLines'], 'readwrite');
+      tagSaleSyncTransactionPOS(txLines, sale);
       const storeLines = txLines.objectStore('journalLines');
       autoLines.forEach((line) => {
         try { storeLines.add(Object.assign({ idEntry: entryId, entryId }, line)); }
@@ -10739,7 +10742,7 @@ function applyFinishedFromSalePOS(sale, direction){
     const qty = typeof sale.qty === 'number' ? sale.qty : parseFloat(sale.qty || '0');
     if (Number.isNaN(qty) || !qty) return;
     if (!saleProductIdForInventoryPOS(sale) && !mapProductNameToFinishedId(saleProductNameForInventoryPOS(sale))) return;
-    invCentralSavePOS(applyFinishedSaleToInventoryPOS(invCentralLoadPOS(),sale,direction));
+    withSaleSyncOperationPOS(sale, () => invCentralSavePOS(applyFinishedSaleToInventoryPOS(invCentralLoadPOS(),sale,direction)));
   }catch(e){
     console.error('Error ajustando inventario central desde venta', e);
   }
@@ -11196,7 +11199,7 @@ async function persistPhysicalCupTraceOnSalePOS(sale, result){
         }
       }
     };
-    await put('sales', updated);
+    await withSaleSyncOperationPOS(sale, () => put('sales', updated));
     Object.assign(sale, updated);
     return updated;
   }catch(error){
@@ -11389,7 +11392,7 @@ async function ensurePhysicalCupRestoreForInactiveSalePOS(sale){
 }
 
 async function ensurePhysicalCupConsumptionForSalePOS(sale){
-  const result = adjustPhysicalCupInventoryFromSalePOS(sale);
+  const result = withSaleSyncOperationPOS(sale, () => adjustPhysicalCupInventoryFromSalePOS(sale));
   if (result && result.ok && result.itemId && result.movementId){
     await persistPhysicalCupTraceOnSalePOS(sale, result);
   }
@@ -13166,6 +13169,18 @@ function reserveSaleSeqInMemoryPOS(event, saleRecord, salesForEvent){
 }
 
 
+// Agrupa los efectos de una venta nueva sin persistir metadatos en la venta.
+const saleSyncOperationsPOS = new WeakMap();
+function saleSyncOperationPOS(sale){ return sale && saleSyncOperationsPOS.get(sale); }
+function withSaleSyncOperationPOS(sale, fn){
+  const operation = saleSyncOperationPOS(sale);
+  return operation && window.A33Sync ? A33Sync.inOperation(operation, fn) : fn();
+}
+function tagSaleSyncTransactionPOS(transaction, sale){
+  const operation = saleSyncOperationPOS(sale);
+  if (operation && window.A33SyncDb) A33SyncDb.setOperation(transaction, operation);
+}
+
 // Guardar venta + actualizar contador del evento en una sola transacción (sales + events)
 async function saveSaleAndEventAtomicPOS({ saleRecord, eventUpdated }){
   if (!db) await openDB();
@@ -13175,6 +13190,7 @@ async function saveSaleAndEventAtomicPOS({ saleRecord, eventUpdated }){
     const fail = (err)=>{ if (done) return; done = true; reject(err); };
     try{
       const tr = db.transaction(['sales','events'], 'readwrite');
+      if (window.A33Sync){ saleSyncOperationsPOS.set(saleRecord, A33Sync.newOperation('sale.create')); tagSaleSyncTransactionPOS(tr, saleRecord); }
       const sStore = tr.objectStore('sales');
       const eStore = tr.objectStore('events');
 
@@ -13267,6 +13283,11 @@ async function savePurchaseAndEventAtomicPOS({ records, purchaseUid, expectedSal
     const abort = error => { failure = error; try{ tr.abort(); }catch(_){ reject(error); } };
     try{
       tr = db.transaction(['sales','events','dayLocks'], 'readwrite');
+      if (window.A33Sync){
+        const operation = A33Sync.newOperation('purchase.create');
+        lines.forEach(line => saleSyncOperationsPOS.set(line, operation));
+        tagSaleSyncTransactionPOS(tr, first);
+      }
       const sales = tr.objectStore('sales');
       const events = tr.objectStore('events');
       tr.onabort = () => reject(failure || tr.error || new Error('Compra abortada; no se guardó ningún producto.'));
@@ -13389,7 +13410,7 @@ async function savePurchasePOS(draft){
       }
       if (result.records.some(saleTouchesLotsPOS)){
         try{
-          const lots = await queueLotsUsageSyncPOS(draft.eventId);
+          const lots = await queueLotsUsageSyncPOS(draft.eventId, saleSyncOperationPOS(result.records[0]));
           if (lots && lots.ok === false) result.warnings.push({ area:'lotes', message:'Uso FIFO pendiente' });
         }catch(error){ result.warnings.push({ area:'lotes', message:String(error.message || error) }); }
       }
@@ -19461,7 +19482,7 @@ function setLotAvailabilityStatePOS(lote, snap, stamp){
   }
 }
 
-async function syncLotsUsageForEvent(eventId){
+async function syncLotsUsageForEvent(eventId, syncOperation){
   const evId = Number(eventId);
   if (!Number.isFinite(evId) || evId <= 0) return { ok:false, reason:'eventId inválido' };
 
@@ -19567,11 +19588,13 @@ async function syncLotsUsageForEvent(eventId){
     }
   }
 
-  const ok = writeLotesLS_POS(lotes, baseLotes);
+  const ok = syncOperation && window.A33Sync
+    ? A33Sync.inOperation(syncOperation, () => writeLotesLS_POS(lotes, baseLotes))
+    : writeLotesLS_POS(lotes, baseLotes);
   return { ok, updated, eventId: evId };
 }
 
-function queueLotsUsageSyncPOS(eventId){
+function queueLotsUsageSyncPOS(eventId, syncOperation){
   const evId = Number(eventId);
   if (!Number.isFinite(evId) || evId <= 0) return Promise.resolve({ ok:false, reason:'eventId inválido' });
   const key = String(evId);
@@ -19580,7 +19603,7 @@ function queueLotsUsageSyncPOS(eventId){
 
   const p = (async()=>{
     try{
-      return await syncLotsUsageForEvent(evId);
+      return await syncLotsUsageForEvent(evId, syncOperation);
     }catch(e){
       console.warn('syncLotsUsageForEvent failed', e);
       return { ok:false, reason:'error', eventId: evId, error: (e && e.message) ? e.message : String(e) };
@@ -31605,7 +31628,7 @@ async function addSale(){
   // FIFO (Etapa 2): persistir snapshot por evento/lote (solo si aplica a presentaciones)
   try{
     if (saleTouchesLotsPOS(saleRecord)) {
-      queueLotsUsageSyncPOS(curId).then(res=>{
+      queueLotsUsageSyncPOS(curId, saleSyncOperationPOS(saleRecord)).then(res=>{
         if (res && res.ok===false){
           showToast('FIFO/Lotes: no se pudo actualizar el uso de lotes para este evento. Revisa asignación de lotes.', 'error', 7000);
         }
